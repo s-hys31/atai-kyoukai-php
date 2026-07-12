@@ -1,0 +1,51 @@
+{
+    "name": "atai-kyoukai/core",
+    "description": "Deterministic boundary-value coverage design for Web APIs and external state",
+    "homepage": "https://github.com/s-hys31/atai-kyoukai-php",
+    "keywords": [
+        "boundary-value-analysis",
+        "equivalence-partitioning",
+        "testing"
+    ],
+    "type": "library",
+    "license": "MIT",
+    "support": {
+        "issues": "https://github.com/s-hys31/atai-kyoukai-php/issues",
+        "source": "https://github.com/s-hys31/atai-kyoukai-php"
+    },
+    "require": {
+        "php": "^8.4"
+    },
+    "require-dev": {
+        "opis/json-schema": "^2.6.0",
+        "phpstan/phpstan": "^2.2.5",
+        "phpunit/phpunit": "^13.2.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "AtaiKyoukai\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "AtaiKyoukai\\Tests\\": "tests/"
+        }
+    },
+    "bin": [
+        "bin/atai-kyoukai"
+    ],
+    "scripts": {
+        "test": "phpunit",
+        "analyse": "phpstan analyse --memory-limit=256M",
+        "check": [
+            "@test",
+            "@analyse"
+        ]
+    },
+    "config": {
+        "allow-plugins": {},
+        "optimize-autoloader": true,
+        "sort-packages": true
+    },
+    "prefer-stable": true
+}

@@ -1,0 +1,168 @@
+{
+    "bvaMode": "3-value",
+    "contexts": [
+        {
+            "baselines": {
+                "customer-points": 500,
+                "quantity": 3
+            },
+            "description": null,
+            "id": "standard-member",
+            "labels": {}
+        }
+    ],
+    "coverageItems": [
+        {
+            "constraintId": "points-state",
+            "contextId": "standard-member",
+            "factorId": "customer-points",
+            "id": "create-order:standard-member:customer-points:points-state:boundary:+1",
+            "inputs": {
+                "customer-points": 101,
+                "quantity": 3
+            },
+            "partition": "sufficient",
+            "position": "boundary:+1",
+            "technique": "BVA",
+            "value": 101
+        },
+        {
+            "constraintId": "points-state",
+            "contextId": "standard-member",
+            "factorId": "customer-points",
+            "id": "create-order:standard-member:customer-points:points-state:boundary:-1",
+            "inputs": {
+                "customer-points": 99,
+                "quantity": 3
+            },
+            "partition": "insufficient",
+            "position": "boundary:-1",
+            "technique": "BVA",
+            "value": 99
+        },
+        {
+            "constraintId": "points-state",
+            "contextId": "standard-member",
+            "factorId": "customer-points",
+            "id": "create-order:standard-member:customer-points:points-state:boundary:0",
+            "inputs": {
+                "customer-points": 100,
+                "quantity": 3
+            },
+            "partition": "sufficient",
+            "position": "boundary:0",
+            "technique": "BVA",
+            "value": 100
+        },
+        {
+            "constraintId": "quantity-range",
+            "contextId": "standard-member",
+            "factorId": "quantity",
+            "id": "create-order:standard-member:quantity:quantity-range:lower:+1",
+            "inputs": {
+                "customer-points": 500,
+                "quantity": 2
+            },
+            "partition": "valid",
+            "position": "lower:+1",
+            "technique": "BVA",
+            "value": 2
+        },
+        {
+            "constraintId": "quantity-range",
+            "contextId": "standard-member",
+            "factorId": "quantity",
+            "id": "create-order:standard-member:quantity:quantity-range:lower:-1",
+            "inputs": {
+                "customer-points": 500,
+                "quantity": 0
+            },
+            "partition": "invalid",
+            "position": "lower:-1",
+            "technique": "BVA",
+            "value": 0
+        },
+        {
+            "constraintId": "quantity-range",
+            "contextId": "standard-member",
+            "factorId": "quantity",
+            "id": "create-order:standard-member:quantity:quantity-range:lower:0",
+            "inputs": {
+                "customer-points": 500,
+                "quantity": 1
+            },
+            "partition": "valid",
+            "position": "lower:0",
+            "technique": "BVA",
+            "value": 1
+        },
+        {
+            "constraintId": "quantity-range",
+            "contextId": "standard-member",
+            "factorId": "quantity",
+            "id": "create-order:standard-member:quantity:quantity-range:upper:+1",
+            "inputs": {
+                "customer-points": 500,
+                "quantity": 6
+            },
+            "partition": "invalid",
+            "position": "upper:+1",
+            "technique": "BVA",
+            "value": 6
+        },
+        {
+            "constraintId": "quantity-range",
+            "contextId": "standard-member",
+            "factorId": "quantity",
+            "id": "create-order:standard-member:quantity:quantity-range:upper:-1",
+            "inputs": {
+                "customer-points": 500,
+                "quantity": 4
+            },
+            "partition": "valid",
+            "position": "upper:-1",
+            "technique": "BVA",
+            "value": 4
+        },
+        {
+            "constraintId": "quantity-range",
+            "contextId": "standard-member",
+            "factorId": "quantity",
+            "id": "create-order:standard-member:quantity:quantity-range:upper:0",
+            "inputs": {
+                "customer-points": 500,
+                "quantity": 5
+            },
+            "partition": "valid",
+            "position": "upper:0",
+            "technique": "BVA",
+            "value": 5
+        }
+    ],
+    "factors": [
+        {
+            "id": "customer-points",
+            "name": "顧客保有ポイント",
+            "source": {
+                "kind": "database",
+                "locator": "db.customer.points"
+            },
+            "type": "integer"
+        },
+        {
+            "id": "quantity",
+            "name": "注文数",
+            "source": {
+                "kind": "request.body",
+                "locator": "/quantity"
+            },
+            "type": "integer"
+        }
+    ],
+    "operation": {
+        "id": "create-order",
+        "method": "POST",
+        "path": "/orders"
+    },
+    "schemaVersion": "1"
+}

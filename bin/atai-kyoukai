@@ -1,0 +1,21 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use AtaiKyoukai\Console\Application;
+
+$autoloadCandidates = [
+    __DIR__ . '/../vendor/autoload.php',
+    __DIR__ . '/../../../autoload.php',
+];
+
+foreach ($autoloadCandidates as $autoload) {
+    if (is_file($autoload)) {
+        require $autoload;
+        exit((new Application())->run(array_slice($argv, 1)));
+    }
+}
+
+fwrite(STDERR, "Composer autoload could not be found. Run composer install first.\n");
+exit(1);

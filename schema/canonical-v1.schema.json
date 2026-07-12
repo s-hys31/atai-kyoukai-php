@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:atai-kyoukai:canonical:v1",
+  "title": "Atai Kyoukai canonical derivation result v1",
+  "type": "object",
+  "required": ["schemaVersion", "operation", "bvaMode", "contexts", "factors", "coverageItems"],
+  "properties": {
+    "schemaVersion": { "const": "1" },
+    "operation": {
+      "type": "object",
+      "required": ["id", "method", "path"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "method": { "type": "string", "pattern": "^[A-Z]+$" },
+        "path": { "type": "string", "pattern": "^/" }
+      },
+      "additionalProperties": false
+    },
+    "bvaMode": { "enum": ["2-value", "3-value"] },
+    "contexts": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/context" }
+    },
+    "factors": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/factor" }
+    },
+    "coverageItems": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/coverageItem" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "position": {
+      "type": "string",
+      "pattern": "^(?:(?:lower|upper|boundary):(?:-1|0|\\+1)|ep:(?:valid|invalid|present|missing|non-null|null|valid:(?:[0-9]{3}|false|true)))$"
+    },
+    "scalar": {
+      "type": ["integer", "string", "boolean", "null"]
+    },
+    "collection": {
+      "type": "array",
+      "items": { "type": ["integer", "string", "boolean"] }
+    },
+    "inputValue": {
+      "oneOf": [
+        { "$ref": "#/$defs/scalar" },
+        { "$ref": "#/$defs/collection" }
+      ]
+    },
+    "coverageValue": {
+      "oneOf": [
+        { "$ref": "#/$defs/inputValue" },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "properties": { "kind": { "const": "missing" } },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "coverageItem": {
+      "type": "object",
+      "required": ["id", "contextId", "factorId", "constraintId", "position", "technique", "partition", "value", "inputs"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._-]*:.+$" },
+        "contextId": { "$ref": "#/$defs/id" },
+        "factorId": { "$ref": "#/$defs/id" },
+        "constraintId": { "$ref": "#/$defs/id" },
+        "position": { "$ref": "#/$defs/position" },
+        "technique": { "enum": ["BVA", "EP"] },
+        "partition": { "$ref": "#/$defs/id" },
+        "value": { "$ref": "#/$defs/coverageValue" },
+        "inputs": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/inputValue" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object",
+      "required": ["id", "labels", "description", "baselines"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "labels": {
+          "type": "object",
+          "propertyNames": { "minLength": 1 },
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "description": { "type": ["string", "null"] },
+        "baselines": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/inputValue" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "factor": {
+      "type": "object",
+      "required": ["id", "name", "type", "source"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "enum": ["integer", "string", "decimal", "date", "datetime", "collection", "enum", "boolean"] },
+        "source": {
+          "type": "object",
+          "required": ["kind", "locator"],
+          "properties": {
+            "kind": { "enum": ["request.body", "request.query", "request.path", "request.header", "request.cookie", "database", "clock", "identity", "config", "external", "custom"] },
+            "locator": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

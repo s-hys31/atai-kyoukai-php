@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php-version: ['8.4', '8.5']
+    name: PHP ${{ matrix.php-version }}
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: none
+          tools: composer:2.10.2
+        env:
+          update: true
+      - run: composer validate --strict
+      - run: composer audit --locked
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer check

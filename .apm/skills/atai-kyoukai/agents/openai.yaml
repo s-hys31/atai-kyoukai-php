@@ -1,0 +1,4 @@
+interface:
+  display_name: "Atai Kyoukai"
+  short_description: "境界値分析・同値分割の定義作成と成果物生成を一貫して支援"
+  default_prompt: "Use $atai-kyoukai to define API input boundaries and generate a coverage report."

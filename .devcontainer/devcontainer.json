@@ -1,0 +1,29 @@
+{
+  "name": "atai-kyoukai-php",
+  "image": "mcr.microsoft.com/devcontainers/php:8.4-bookworm",
+  "remoteUser": "vscode",
+  "updateRemoteUserUID": true,
+  "containerEnv": {
+    "XDEBUG_MODE": "off"
+  },
+  "postCreateCommand": ".devcontainer/post-create.sh",
+  "waitFor": "postCreateCommand",
+  "shutdownAction": "stopContainer",
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "4gb",
+    "storage": "4gb"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "EditorConfig.EditorConfig",
+        "bmewburn.vscode-intelephense-client"
+      ],
+      "settings": {
+        "intelephense.environment.phpVersion": "8.4.0",
+        "php.validate.executablePath": "/usr/local/bin/php"
+      }
+    }
+  }
+}
