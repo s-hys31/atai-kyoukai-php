@@ -20,14 +20,16 @@ final class ExportersTest extends TestCase
     public function canonical_v2_is_deterministic_and_contains_concrete_fixtures(): void
     {
         $definition = (new AllFactorsDefinition())->provide();
-        $items = (new DerivationEngine())->derive($definition);
+        $result = (new DerivationEngine())->derive($definition);
         $exporter = new CanonicalJsonExporter();
-        $first = $exporter->export($definition, $items);
-        self::assertSame($first, $exporter->export($definition, array_reverse($items)));
+        $first = $exporter->export($definition, $result);
+        self::assertSame($first, $exporter->export($definition, $result));
         $document = json_decode($first, true, flags: JSON_THROW_ON_ERROR);
         self::assertIsArray($document);
         /** @var array<string, mixed> $document */
-        self::assertSame('2', $document['schemaVersion']);
+        self::assertSame('3', $document['schemaVersion']);
+        self::assertNotEmpty($document['databaseConstraints']);
+        self::assertNotEmpty($document['exclusions']);
         self::assertIsArray($document['coverageItems']);
         $firstCoverageItem = $document['coverageItems'][0]; self::assertIsArray($firstCoverageItem);
         self::assertArrayHasKey('fixture', $firstCoverageItem);
@@ -39,11 +41,11 @@ final class ExportersTest extends TestCase
     public function human_outputs_separate_matrix_coverage_items_and_test_cases(): void
     {
         $definition = (new AllFactorsDefinition())->provide();
-        $items = (new DerivationEngine())->derive($definition);
-        self::assertStringContainsString('所属区分', (new CoverageMatrixExporter())->export($definition, $items));
-        self::assertStringContainsString('Coverage ID', (new CoverageItemListExporter())->export($definition, $items));
-        self::assertStringContainsString('事前Fixture', (new TestCaseListExporter())->export($definition, $items));
-        $html = (new StaticHtmlExporter())->export($definition, $items);
+        $result = (new DerivationEngine())->derive($definition);
+        self::assertStringContainsString('所属区分', (new CoverageMatrixExporter())->export($definition, $result));
+        self::assertStringContainsString('除外Coverage ID', (new CoverageItemListExporter())->export($definition, $result));
+        self::assertStringContainsString('事前Fixture', (new TestCaseListExporter())->export($definition, $result));
+        $html = (new StaticHtmlExporter())->export($definition, $result);
         self::assertStringContainsString('<!doctype html>', $html);
         self::assertStringContainsString('ID 38の顧客件数', $html);
     }

@@ -4,7 +4,7 @@
 
 v0.2はv0.1のFactor/Constraint中心APIを置き換える破壊的更新です。v0.xの間は、意味の曖昧さや誤った境界導出を直すための破壊的変更をminor releaseで行う可能性があります。stable release後はSemVerに従います。
 
-canonical JSONはschema versionごとの契約です。runtimeはv2だけを出力し、v1の文書とschemaは履歴・既存成果物の解釈用に残します。
+canonical JSONはschema versionごとの契約です。runtimeはv3だけを出力し、v1とv2の文書とschemaは履歴・既存成果物の解釈用に残します。
 
 stable IDはoperation、context、dimension、技法、canonicalな対象値から決定論的に生成します。日本語ラベルや出力localeはIDへ含めません。
 

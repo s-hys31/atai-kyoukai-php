@@ -9,6 +9,9 @@ use AtaiKyoukai\Definition\CoverageDimension;
 use AtaiKyoukai\Definition\Definition;
 use AtaiKyoukai\Definition\EquivalencePartition;
 use AtaiKyoukai\Definition\FiniteDomain;
+use AtaiKyoukai\Definition\BindingKind;
+use AtaiKyoukai\Definition\DataType;
+use AtaiKyoukai\Derivation\DatabaseConstraintEvaluator;
 use AtaiKyoukai\Definition\OrderedPartition;
 use AtaiKyoukai\Definition\PartitionDefinition;
 use AtaiKyoukai\Derivation\CoverageValueDeriver;
@@ -27,10 +30,35 @@ final class DefinitionValidator
         if ($definition->contexts === []) { $diagnostics[] = new Diagnostic('context.missing', 'contexts', 'At least one context is required.'); }
 
         foreach ($definition->elements as $element) { $this->id($element->id, "elements.{$element->id}.id", $diagnostics); }
+        foreach ($definition->databaseConstraints as $constraint) {
+            $path = "databaseConstraints.{$constraint->id}";
+            $this->id($constraint->id, $path . '.id', $diagnostics);
+            foreach ($constraint->referencedElements() as $elementId) {
+                $element = $definition->elements[$elementId] ?? null;
+                if ($element === null) { $diagnostics[] = new Diagnostic('database_constraint.element_unknown', $path, "Constraint refers to unknown data element {$elementId}."); continue; }
+                if ($element->type !== DataType::Dataset || $element->binding->kind !== BindingKind::Database) { $diagnostics[] = new Diagnostic('database_constraint.element_type', $path, 'Database constraints require database-bound dataset elements.'); }
+            }
+            foreach ($constraint->predicate?->references() ?? [] as $elementId) {
+                if (!isset($definition->elements[$elementId])) { $diagnostics[] = new Diagnostic('database_constraint.element_unknown', $path . '.predicate', "Check predicate refers to unknown data element {$elementId}."); }
+            }
+            if ($constraint->kind === 'foreign-key') {
+                $hasReferencedKey = array_any($definition->databaseConstraints, static fn ($candidate): bool => in_array($candidate->kind, ['primary-key', 'unique'], true) && $candidate->elementId === $constraint->referencedElementId && $candidate->fields === $constraint->referencedFields);
+                if (!$hasReferencedKey) { $diagnostics[] = new Diagnostic('database_constraint.reference_not_unique', $path, 'Foreign key must reference a declared primary or unique key.'); }
+            }
+        }
         foreach ($definition->contexts as $context) {
             $this->id($context->id, "contexts.{$context->id}.id", $diagnostics);
             foreach (array_keys($context->baselineOverrides) as $elementId) {
                 if (!isset($definition->elements[$elementId])) { $diagnostics[] = new Diagnostic('baseline.element_unknown', "contexts.{$context->id}.baselineOverrides.{$elementId}", 'Baseline override refers to an unknown data element.'); }
+            }
+            if ($diagnostics === [] || !array_any($diagnostics, static fn (Diagnostic $diagnostic): bool => str_starts_with($diagnostic->code, 'database_constraint.'))) {
+                try {
+                    foreach ((new DatabaseConstraintEvaluator())->violations($definition, $definition->baselineFor($context)) as $violation) {
+                        $diagnostics[] = new Diagnostic('database_constraint.baseline_violation', "contexts.{$context->id}.baseline", "{$violation->constraintId}: {$violation->message}");
+                    }
+                } catch (\Throwable $exception) {
+                    $diagnostics[] = new Diagnostic('database_constraint.baseline_violation', "contexts.{$context->id}.baseline", $exception->getMessage());
+                }
             }
         }
         foreach ($definition->dimensions as $dimension) { $this->dimension($definition, $dimension, $diagnostics); }

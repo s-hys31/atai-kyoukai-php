@@ -22,7 +22,7 @@ Web APIや外部状態を含むテスト条件から、境界値分析（BVA）�
 - integer、exact decimal、date、datetimeの明示的Domain
 - identity、string length、list count、filtered count、exists、unique、presence、pattern、整数線形式のProjection
 - request、database、identity、clock、config、externalなどのBinding
-- 宣言的Fixture生成。DB、HTTP、時計へのI/Oは行わない
+- 宣言的Fixture生成と、主キー・UNIQUE・NOT NULL・外部キー・CHECKによるDB Fixture成立性の検査。DB、HTTP、時計へのI/Oは行わない
 - 人が指定したExpectationの保持。期待結果は推測しない
 - Coverage matrix、Coverage Item一覧、Test Case一覧、canonical JSON v2、CSV、静的HTML、diff
 - 日本語表示（既定）と英語表示
@@ -120,6 +120,20 @@ php vendor/bin/atai-kyoukai diff \
 
 Definition Providerには信頼できるコードだけを指定し、I/O、現在時刻、乱数、環境変数に依存しないデータを返してください。
 
+### DB制約
+
+DBの事前Fixtureに制約がある場合はDefinitionへ宣言します。制約違反候補はテストケースから除外され、`lint`、matrix、coverage、canonical JSONで理由を確認できます。
+
+```php
+use AtaiKyoukai\Definition\DatabaseConstraint;
+
+$definition = $definition
+    ->withDatabaseConstraint(DatabaseConstraint::primaryKey('customers-pk', 'customers', ['id']))
+    ->withDatabaseConstraint(DatabaseConstraint::notNull('customers-name-nn', 'customers', ['name']));
+```
+
+一部候補の除外は有効な定義として扱い、ある分析軸とContextの全候補が除外された場合は`lint`を失敗させます。
+
 ## 品質チェック
 
 ```bash
@@ -131,6 +145,8 @@ composer check
 
 - [平易な利用ガイド](docs/easy-guide.md)
 - [canonical JSON v2](docs/canonical-json-v2.md)
+- [canonical JSON v3](docs/canonical-json-v3.md)
+- [v0.2からv0.3への移行](docs/migration-v0.3.md)
 - [v0.1からv0.2への移行](docs/migration-v0.2.md)
 - [公開APIと互換性方針](docs/public-api-policy.md)
 - [アーキテクチャ](docs/architecture.md)

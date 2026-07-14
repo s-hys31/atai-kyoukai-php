@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-07-14
+
+### Added
+
+- Add declarative primary key, UNIQUE, NOT NULL, foreign key, and CHECK constraints for database dataset fixtures.
+- Record infeasible derived candidates with deterministic IDs and constraint violation details.
+- Add canonical JSON v3 with database constraints and exclusions.
+- Refresh the bundled Atai Kyoukai skill for the v0.3 API, exclusion workflow, and canonical JSON v3 artifacts.
+
+### Changed
+
+- Change `DerivationEngine::derive()` to return `DerivationResult`; exporters now consume that result.
+- Make lint fail when every candidate for an applicable dimension and context is excluded.
+
 ## [0.2.0] - 2026-07-14
 
 - Replace Factor/Constraint modeling with DataElement, Projection, Domain, Partition, CoverageDimension, and Materializer.
@@ -24,6 +38,7 @@
 - 定義のlintとCoverage Item差分
 - PHP 8.4とComposerを含むDev Container開発環境
 
-[Unreleased]: https://github.com/s-hys31/atai-kyoukai-php/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/s-hys31/atai-kyoukai-php/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/s-hys31/atai-kyoukai-php/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/s-hys31/atai-kyoukai-php/releases/tag/v0.2.0
 [0.1.0]: https://github.com/s-hys31/atai-kyoukai-php/releases/tag/v0.1.0

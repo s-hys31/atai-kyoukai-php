@@ -29,9 +29,10 @@ final class StructuredDataTest extends TestCase
     public function database_rows_are_materialized_as_data_not_fetched_by_the_library(): void
     {
         $definition = (new AllFactorsDefinition())->provide();
-        $items = array_values(array_filter((new DerivationEngine())->derive($definition), static fn ($item): bool => $item->dimensionId === 'customer-38-count'));
+        $result = (new DerivationEngine())->derive($definition);
+        $items = array_values(array_filter($result->coverageItems, static fn ($item): bool => $item->dimensionId === 'customer-38-count'));
         $values = array_column($items, 'value'); sort($values);
-        self::assertSame([0, 1, 2, 3], $values);
+        self::assertSame([0, 1], $values);
         foreach ($items as $item) {
             $rows = $item->fixture['customers']; self::assertIsArray($rows);
             $matching = array_filter($rows, static fn (mixed $row): bool => is_array($row) && ($row['id'] ?? null) === 38);
@@ -41,6 +42,9 @@ final class StructuredDataTest extends TestCase
         }
         $accepted = array_values(array_filter($items, static fn ($item): bool => $item->value === 1))[0];
         self::assertSame('response-has-38', $accepted->expectations[0]->id);
+        $excluded = array_values(array_filter($result->exclusions, static fn ($item): bool => $item->dimensionId === 'customer-38-count'));
+        self::assertSame([2, 3], array_column($excluded, 'value'));
+        self::assertSame('customers-pk', $excluded[0]->violations[0]->constraintId);
     }
 
     #[Test]
@@ -51,7 +55,7 @@ final class StructuredDataTest extends TestCase
             ->withElement(DataElement::list('values', '値一覧', Binding::requestBody('/values'), [1]))
             ->withDimension(new CoverageDimension('count', '件数', Projection::count('values'), $domain, AnalysisTechnique::BoundaryValueAnalysis, OrderedPartitions::aroundAcceptedRange($domain, 1, 2), Materializer::listCount('values', 9)))
             ->withContext(Context::named('default'));
-        $items = (new DerivationEngine())->derive($definition);
+        $items = (new DerivationEngine())->derive($definition)->coverageItems;
         foreach ($items as $item) { self::assertIsInt($item->value); self::assertIsArray($item->fixture['values']); self::assertCount($item->value, $item->fixture['values']); }
     }
 
@@ -64,7 +68,7 @@ final class StructuredDataTest extends TestCase
             ->withElement(DataElement::integer('quantity', '注文数', Binding::requestBody('/quantity'), 5))
             ->withDimension(new CoverageDimension('remaining', '残数', Projection::subtract(Projection::reference('stock'), Projection::reference('quantity')), $domain, AnalysisTechnique::BoundaryValueAnalysis, OrderedPartitions::aroundAcceptedRange($domain, 0, 20), Materializer::solveLinear('quantity')))
             ->withContext(Context::named('default'));
-        $items = (new DerivationEngine())->derive($definition);
+        $items = (new DerivationEngine())->derive($definition)->coverageItems;
         foreach ($items as $item) { $stock = $item->fixture['stock']; $quantity = $item->fixture['quantity']; self::assertIsInt($stock); self::assertIsInt($quantity); self::assertSame($item->value, $stock - $quantity); }
     }
 }

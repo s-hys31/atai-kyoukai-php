@@ -32,6 +32,8 @@
 7. 通常ケースの`Context` baselineを置く
 8. `lint`し、matrixとcasesを人が確認する
 
+DB行をFixtureとして準備する場合は、主キー、UNIQUE、NOT NULL、外部キー、CHECKもDefinitionへ宣言します。実DBへ入らない候補はcasesから除外されますが、matrixとcoverageには理由が残ります。
+
 ## BVAとEPの使い分け
 
 BVAは順序があり、境界の直前・境界上・直後に意味があるときだけ使います。数値、日付、文字数、件数などです。

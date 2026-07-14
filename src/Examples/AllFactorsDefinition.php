@@ -9,6 +9,7 @@ use AtaiKyoukai\Definition\Binding;
 use AtaiKyoukai\Definition\Context;
 use AtaiKyoukai\Definition\CoverageDimension;
 use AtaiKyoukai\Definition\DataElement;
+use AtaiKyoukai\Definition\DatabaseConstraint;
 use AtaiKyoukai\Definition\Definition;
 use AtaiKyoukai\Definition\DefinitionProvider;
 use AtaiKyoukai\Definition\EquivalencePartition;
@@ -45,6 +46,7 @@ final class AllFactorsDefinition implements DefinitionProvider
                 ['id' => 38, 'name' => 'target'],
                 ['id' => 39, 'name' => 'after'],
             ]))
+            ->withDatabaseConstraint(DatabaseConstraint::primaryKey('customers-pk', 'customers', ['id']))
             ->withDimension(new CoverageDimension(
                 'age-range',
                 '年齢の受付範囲',

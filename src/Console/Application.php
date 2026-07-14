@@ -59,14 +59,22 @@ final class Application
         }
         $diagnostics = (new DefinitionValidator())->validate($definition);
         if ($command === 'lint') {
-            if ($diagnostics === []) {
-                fwrite(STDOUT, "Definition is valid.\n");
-                return 0;
+            if ($diagnostics !== []) {
+                foreach ($diagnostics as $diagnostic) { fwrite(STDERR, "{$diagnostic->code} {$diagnostic->path}: {$diagnostic->message}\n"); }
+                return 1;
             }
-            foreach ($diagnostics as $diagnostic) {
-                fwrite(STDERR, "{$diagnostic->code} {$diagnostic->path}: {$diagnostic->message}\n");
+            $result = (new DerivationEngine())->derive($definition);
+            $empty = $this->fullyExcludedDimensions($definition, $result);
+            foreach ($result->exclusions as $excluded) {
+                $ids = implode(', ', array_values(array_unique(array_column($excluded->violations, 'constraintId'))));
+                fwrite(STDOUT, "excluded {$excluded->id}: {$ids}\n");
             }
-            return 1;
+            if ($empty !== []) {
+                foreach ($empty as $key) { fwrite(STDERR, "dimension.no_feasible_candidate {$key}: All derived candidates violate database constraints.\n"); }
+                return 1;
+            }
+            fwrite(STDOUT, $result->exclusions === [] ? "Definition is valid.\n" : 'Definition is valid with ' . count($result->exclusions) . " excluded candidate(s).\n");
+            return 0;
         }
 
         if ($diagnostics !== []) {
@@ -74,7 +82,7 @@ final class Application
             return 1;
         }
 
-        $items = (new DerivationEngine())->derive($definition);
+        $result = (new DerivationEngine())->derive($definition);
         try {
             $locale = Locale::fromArgument($this->option($arguments, '--locale=') ?? 'ja');
         } catch (\InvalidArgumentException $exception) {
@@ -82,27 +90,27 @@ final class Application
             return 2;
         }
         if ($command === 'derive') {
-            fwrite(STDOUT, (new CanonicalJsonExporter())->export($definition, $items));
+            fwrite(STDOUT, (new CanonicalJsonExporter())->export($definition, $result));
             return 0;
         }
         if ($command === 'matrix') {
-            fwrite(STDOUT, (new CoverageMatrixExporter())->export($definition, $items, $locale));
+            fwrite(STDOUT, (new CoverageMatrixExporter())->export($definition, $result, $locale));
             return 0;
         }
         if ($command === 'cases') {
-            fwrite(STDOUT, (new TestCaseListExporter())->export($definition, $items, $locale));
+            fwrite(STDOUT, (new TestCaseListExporter())->export($definition, $result, $locale));
             return 0;
         }
         if ($command === 'coverage') {
-            fwrite(STDOUT, (new CoverageItemListExporter())->export($definition, $items, $locale));
+            fwrite(STDOUT, (new CoverageItemListExporter())->export($definition, $result, $locale));
             return 0;
         }
         if ($command === 'csv') {
-            fwrite(STDOUT, (new CsvTestCaseExporter())->export($definition, $items, $locale));
+            fwrite(STDOUT, (new CsvTestCaseExporter())->export($definition, $result, $locale));
             return 0;
         }
         if ($command === 'html') {
-            fwrite(STDOUT, (new StaticHtmlExporter())->export($definition, $items, $locale));
+            fwrite(STDOUT, (new StaticHtmlExporter())->export($definition, $result, $locale));
             return 0;
         }
         $againstClass = $this->option($arguments, '--against-provider=');
@@ -131,9 +139,23 @@ final class Application
             fwrite(STDERR, $againstDiagnostics[0]->message . "\n");
             return 1;
         }
-        $againstItems = (new DerivationEngine())->derive($againstDefinition);
-        fwrite(STDOUT, (new CoverageDiffExporter())->export($againstItems, $items));
+        $againstResult = (new DerivationEngine())->derive($againstDefinition);
+        fwrite(STDOUT, (new CoverageDiffExporter())->export($againstResult, $result));
         return 0;
+    }
+
+    /** @return list<string> */
+    private function fullyExcludedDimensions(\AtaiKyoukai\Definition\Definition $definition, \AtaiKyoukai\Derivation\DerivationResult $result): array
+    {
+        $feasible = [];
+        foreach ($result->coverageItems as $item) { $feasible[$item->contextId . ':' . $item->dimensionId] = true; }
+        $empty = [];
+        foreach ($definition->contexts as $context) {
+            foreach ($definition->dimensions as $dimension) {
+                if ($dimension->appliesTo($context->id) && !isset($feasible[$context->id . ':' . $dimension->id])) { $empty[] = "dimensions.{$dimension->id}.contexts.{$context->id}"; }
+            }
+        }
+        return $empty;
     }
 
     /** @param list<string> $arguments */

@@ -17,14 +17,15 @@ use AtaiKyoukai\Definition\OrderedPartition;
 use AtaiKyoukai\Definition\Predicate;
 use AtaiKyoukai\Definition\Projection;
 use AtaiKyoukai\Derivation\CoverageItem;
+use AtaiKyoukai\Derivation\DerivationResult;
 use AtaiKyoukai\Derivation\TestCaseBuilder;
 use AtaiKyoukai\Internal\CanonicalValue;
 
 final class CanonicalJsonExporter
 {
-    /** @param list<CoverageItem> $items */
-    public function export(Definition $definition, array $items): string
+    public function export(Definition $definition, DerivationResult $result): string
     {
+        $items = $result->coverageItems;
         usort($items, static fn (CoverageItem $left, CoverageItem $right): int => $left->id <=> $right->id);
         $elements = array_map(static fn ($element): array => ['binding' => ['kind' => $element->binding->kind->value, 'locator' => $element->binding->locator], 'id' => $element->id, 'name' => $element->name, 'type' => $element->type->value], array_values($definition->elements));
         usort($elements, static fn (array $left, array $right): int => $left['id'] <=> $right['id']);
@@ -47,7 +48,28 @@ final class CanonicalJsonExporter
         $coverage = array_map(fn (CoverageItem $item): array => ['contextId' => $item->contextId, 'dimensionId' => $item->dimensionId, 'expectations' => $this->expectations($item->expectations), 'fixture' => (object) CanonicalValue::normalize($item->fixture), 'id' => $item->id, 'origins' => array_map(static fn ($origin): array => ['boundaryValue' => $origin->boundaryValue, 'partitionId' => $origin->partitionId, 'relativePosition' => $origin->relativePosition, 'side' => $origin->side], $item->origins), 'partitionId' => $item->partitionId, 'technique' => $item->technique->value, 'value' => $item->value], $items);
         $cases = [];
         foreach ((new TestCaseBuilder())->build($definition, $items) as $index => $case) { $cases[] = ['contextId' => $case->contextId, 'coverageItemIds' => array_map(static fn ($item): string => $item->id, $case->coverageItems), 'expectations' => $this->expectations($case->expectations), 'fixture' => (object) CanonicalValue::normalize($case->fixture), 'id' => sprintf('TC-%03d', $index + 1)]; }
-        $document = ['boundaryPolicy' => $definition->boundaryPolicy->value, 'contexts' => $contexts, 'coverageItems' => $coverage, 'dimensions' => $dimensions, 'elements' => $elements, 'operation' => ['id' => $definition->operation->id, 'method' => $definition->operation->method, 'path' => $definition->operation->path], 'schemaVersion' => '2', 'testCases' => $cases];
+        $constraints = array_map(fn ($constraint): array => array_filter([
+            'elementId' => $constraint->elementId,
+            'fields' => $constraint->fields,
+            'id' => $constraint->id,
+            'kind' => $constraint->kind,
+            'nullsDistinct' => $constraint->kind === 'unique' ? $constraint->nullsDistinct : null,
+            'predicate' => $constraint->predicate === null ? null : $this->predicate($constraint->predicate),
+            'referencedElementId' => $constraint->referencedElementId,
+            'referencedFields' => $constraint->referencedFields === [] ? null : $constraint->referencedFields,
+        ], static fn (mixed $value): bool => $value !== null), array_values($definition->databaseConstraints));
+        usort($constraints, static fn (array $left, array $right): int => $left['id'] <=> $right['id']);
+        $exclusions = array_map(static fn ($excluded): array => [
+            'contextId' => $excluded->contextId,
+            'dimensionId' => $excluded->dimensionId,
+            'id' => $excluded->id,
+            'origins' => array_map(static fn ($origin): array => ['boundaryValue' => $origin->boundaryValue, 'partitionId' => $origin->partitionId, 'relativePosition' => $origin->relativePosition, 'side' => $origin->side], $excluded->origins),
+            'partitionId' => $excluded->partitionId,
+            'technique' => $excluded->technique->value,
+            'value' => $excluded->value,
+            'violations' => array_map(static fn ($violation): array => ['code' => $violation->code, 'constraintId' => $violation->constraintId, 'elementId' => $violation->elementId, 'message' => $violation->message, 'rowIndexes' => $violation->rowIndexes], $excluded->violations),
+        ], $result->exclusions);
+        $document = ['boundaryPolicy' => $definition->boundaryPolicy->value, 'contexts' => $contexts, 'coverageItems' => $coverage, 'databaseConstraints' => $constraints, 'dimensions' => $dimensions, 'elements' => $elements, 'exclusions' => $exclusions, 'operation' => ['id' => $definition->operation->id, 'method' => $definition->operation->method, 'path' => $definition->operation->path], 'schemaVersion' => '3', 'testCases' => $cases];
         return json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
     }
     /**

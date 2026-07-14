@@ -13,12 +13,11 @@ final class DerivationEngine
 {
     public function __construct(private readonly DefinitionValidator $validator = new DefinitionValidator()) {}
 
-    /** @return list<CoverageItem> */
-    public function derive(Definition $definition): array
+    public function derive(Definition $definition): DerivationResult
     {
         $diagnostics = $this->validator->validate($definition);
         if ($diagnostics !== []) { throw new \DomainException($diagnostics[0]->path . ': ' . $diagnostics[0]->message); }
-        $items = [];
+        $items = []; $exclusions = []; $constraintEvaluator = new DatabaseConstraintEvaluator();
         $valueDeriver = new CoverageValueDeriver();
         foreach ($definition->contexts as $context) {
             $baseline = $definition->baselineFor($context);
@@ -33,8 +32,14 @@ final class DerivationEngine
                     $normalizedFixture = CanonicalValue::normalize($fixture);
                     if (!is_array($normalizedFixture)) { throw new \LogicException('A fixture must be an object.'); }
                     /** @var array<string, mixed> $normalizedFixture */
+                    $id = implode(':', [$definition->operation->id, $context->id, $dimension->id, $key]);
+                    $violations = $constraintEvaluator->violations($definition, $normalizedFixture);
+                    if ($violations !== []) {
+                        $exclusions[] = new ExcludedCoverageItem($id, $context->id, $dimension->id, $coverageValue->partitionId, $technique, $coverageValue->value, $coverageValue->origins, $violations);
+                        continue;
+                    }
                     $items[] = new CoverageItem(
-                        implode(':', [$definition->operation->id, $context->id, $dimension->id, $key]),
+                        $id,
                         $context->id,
                         $dimension->id,
                         $coverageValue->partitionId,
@@ -48,6 +53,7 @@ final class DerivationEngine
             }
         }
         usort($items, static fn (CoverageItem $left, CoverageItem $right): int => $left->id <=> $right->id);
-        return $items;
+        usort($exclusions, static fn (ExcludedCoverageItem $left, ExcludedCoverageItem $right): int => $left->id <=> $right->id);
+        return new DerivationResult($items, $exclusions);
     }
 }

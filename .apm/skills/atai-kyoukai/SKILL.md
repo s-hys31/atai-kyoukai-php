@@ -1,6 +1,6 @@
 ---
 name: atai-kyoukai
-description: Design deterministic boundary-value analysis (BVA) and equivalence-partitioning (EP) coverage with Atai Kyoukai PHP v0.2. Use when creating or reviewing a DefinitionProvider, modeling request or structured external-state data through projections and domains, linting a definition, generating matrix/coverage/cases/JSON/CSV/HTML artifacts, or comparing coverage.
+description: Design deterministic boundary-value analysis (BVA) and equivalence-partitioning (EP) coverage with Atai Kyoukai PHP v0.3. Use when creating or reviewing a DefinitionProvider, modeling request or structured external-state data, declaring database fixture constraints, investigating excluded infeasible candidates, consuming DerivationResult, linting a definition, generating matrix/coverage/cases/canonical JSON v3/CSV/HTML artifacts, or comparing coverage and exclusions.
 ---
 
 # Atai Kyoukai
@@ -15,9 +15,10 @@ Use the installed `atai-kyoukai/core` package to turn typed PHP definitions into
 4. Model result-affecting raw data as `DataElement` plus `Binding`, including relevant DB datasets, identity, clock, configuration, or external state.
 5. Define what is observed with a `Projection`; then declare its `Domain`, exhaustive non-overlapping `Partition`s, and BVA or EP technique. Read [definition-api.md](references/definition-api.md).
 6. Add a declarative `Materializer` that creates a Fixture for every coverage value. Never perform external I/O.
-7. Add only expectations supplied by a human from a business specification. Do not infer outcomes.
-8. Run `lint` and fix the Definition rather than generated artifacts.
-9. Select an artifact using [artifacts.md](references/artifacts.md), then report the command and modeling assumptions.
+7. For database-bound datasets, declare applicable primary key, UNIQUE, NOT NULL, foreign key, and CHECK constraints. Do not apply these constraints to request data that intentionally attempts a violating operation.
+8. Add only expectations supplied by a human from a business specification. Do not infer outcomes.
+9. Run `lint`. Treat baseline violations and a Dimension×Context with no feasible candidate as errors; review partial exclusions rather than editing generated output.
+10. Select an artifact using [artifacts.md](references/artifacts.md), then report the command, modeling assumptions, feasible item count, and exclusion count.
 
 ## Commands
 
@@ -46,4 +47,5 @@ Use `--locale=en` only for English presentation. Locale must not change stable I
 - Do not invent HTTP statuses, responses, DB effects, or company-specific specification columns.
 - Do not infer a complete Definition from OpenAPI. OpenAPI import is not implemented.
 - Do not hand-edit generated output to hide a Definition problem.
-- Treat canonical JSON v2 stable IDs as integration contracts and labels as presentation.
+- Do not silently discard exclusions. Preserve their candidate IDs and constraint violations for review.
+- Treat canonical JSON v3 stable IDs as integration contracts and labels as presentation. Keep v1 and v2 as historical read-only contracts.

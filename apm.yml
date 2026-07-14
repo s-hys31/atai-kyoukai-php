@@ -1,6 +1,6 @@
 name: atai-kyoukai-php
-version: 0.2.0
-description: AI skill package for deterministic boundary-value test design with Atai Kyoukai
+version: 0.3.0
+description: AI skill package for deterministic boundary-value test design and database-fixture feasibility with Atai Kyoukai
 author: s-hys31
 
 dependencies:

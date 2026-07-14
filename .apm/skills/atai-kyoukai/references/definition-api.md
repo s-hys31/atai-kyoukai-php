@@ -1,4 +1,4 @@
-# Definition API v0.2
+# Definition API v0.3
 
 Read installed source if signatures differ. Use stable ASCII IDs and localized labels.
 
@@ -22,6 +22,16 @@ return Definition::for(new Operation('create-order', 'POST', '/orders'))
     ))
     ->withContext(Context::named('standard-member'));
 ```
+
+`DerivationEngine::derive()` returns a result object:
+
+```php
+$result = (new DerivationEngine())->derive($definition);
+$items = $result->coverageItems;
+$excluded = $result->exclusions;
+```
+
+Pass `DerivationResult` directly to exporters. Do not pass `$items` as in v0.2.
 
 ## Model selection
 
@@ -48,6 +58,39 @@ Use request Binding factories for HTTP inputs. Use database, identity, clock, co
 A Context baseline must be inside every applicable Domain and Partition. A Materializer must reproduce each target when its Projection is re-evaluated; `lint` checks this.
 
 For dataset filtering, define a typed `Predicate`, a matching `RecordTemplate`, and optional distractor templates. Include distractors when they are important to proving the filter rather than only the row count.
+
+## Database Fixture constraints
+
+Declare constraints only on `DataType::Dataset` elements using `Binding::database()`:
+
+```php
+$definition = $definition
+    ->withDatabaseConstraint(DatabaseConstraint::primaryKey(
+        'customers-pk', 'customers', ['id'],
+    ))
+    ->withDatabaseConstraint(DatabaseConstraint::unique(
+        'customers-email-uq', 'customers', ['tenant_id', 'email'],
+    ))
+    ->withDatabaseConstraint(DatabaseConstraint::notNull(
+        'customers-name-nn', 'customers', ['name'],
+    ))
+    ->withDatabaseConstraint(DatabaseConstraint::foreignKey(
+        'orders-customer-fk', 'orders', ['customer_id'], 'customers', ['id'],
+    ))
+    ->withDatabaseConstraint(DatabaseConstraint::check(
+        'orders-quantity-check',
+        'orders',
+        Predicate::greaterThan(Operand::field('quantity'), Operand::literal(0)),
+    ));
+```
+
+- Primary and UNIQUE keys support multiple fields.
+- UNIQUE treats NULL values as distinct by default; pass `nullsDistinct: false` when required.
+- Foreign keys use MATCH SIMPLE behavior: a child key containing NULL is not checked.
+- A foreign key must reference a declared primary or UNIQUE key with the same field list.
+- CHECK uses deterministic Fixture predicate semantics, not database-specific SQL three-valued logic.
+- A Context baseline violation makes the Definition invalid. A derived violation becomes an `ExcludedCoverageItem` and never becomes a Test Case.
+- If every candidate for an applicable Dimension×Context is excluded, `lint` fails with `dimension.no_feasible_candidate`.
 
 ## Expectations
 

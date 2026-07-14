@@ -7,12 +7,12 @@ namespace AtaiKyoukai\Export;
 use AtaiKyoukai\Definition\Definition;
 use AtaiKyoukai\Derivation\CoverageItem;
 use AtaiKyoukai\Derivation\CoverageItemOrder;
+use AtaiKyoukai\Derivation\DerivationResult;
 use AtaiKyoukai\Export\Internal\MarkdownTableCell;
 
 final class CoverageMatrixExporter
 {
-    /** @param list<CoverageItem> $items */
-    public function export(Definition $definition, array $items, Locale $locale = Locale::Japanese): string
+    public function export(Definition $definition, DerivationResult $result, Locale $locale = Locale::Japanese): string
     {
         $ja = $locale === Locale::Japanese; $formatter = new ValueFormatter();
         $output = $ja
@@ -20,7 +20,7 @@ final class CoverageMatrixExporter
             : "| Context | Dimension | Partition | Technique | Boundary side | Boundary | Before | On | After | Projection | Binding |\n|---|---|---|---|---|---|---|---|---|---|---|\n";
         /** @var array<string, array{context: string, dimension: string, partition: string, technique: string, side: string, boundary: mixed, values: array<string, mixed>}> $rows */
         $rows = [];
-        foreach ((new CoverageItemOrder())->sort($definition, $items) as $item) {
+        foreach ((new CoverageItemOrder())->sort($definition, $result->coverageItems) as $item) {
             $dimension = $definition->dimensions[$item->dimensionId];
             if ($item->origins === []) {
                 $key = $item->contextId . ':' . $item->dimensionId . ':ep:' . $item->partitionId . ':' . $item->id;
@@ -40,6 +40,15 @@ final class CoverageMatrixExporter
             foreach ($dimension->projection->references() as $elementId) { $element = $definition->elements[$elementId]; $bindings[] = $element->binding->kind->value . ':' . $element->binding->locator; }
             $cells = [$definition->contexts[$row['context']]->label($locale->value), $ja ? $dimension->name : $dimension->id, $partition->labels[$locale->value] ?? $partition->id, $row['technique'], $row['side'], $row['boundary'] === null ? '—' : $formatter->format($row['boundary'], $locale), isset($row['values']['before']) ? $formatter->format($row['values']['before'], $locale) : '—', isset($row['values']['on']) ? $formatter->format($row['values']['on'], $locale) : '—', isset($row['values']['after']) ? $formatter->format($row['values']['after'], $locale) : '—', $dimension->projection->kind, implode(' / ', $bindings)];
             $output .= '| ' . implode(' | ', array_map(MarkdownTableCell::escape(...), $cells)) . " |\n";
+        }
+        if ($result->exclusions !== []) {
+            $output .= $ja ? "\n| 除外Coverage ID | 前提 | 分析軸 | 値 | 違反制約 | 理由 |\n|---|---|---|---|---|---|\n" : "\n| Excluded Coverage ID | Context | Dimension | Value | Constraints | Reason |\n|---|---|---|---|---|---|\n";
+            foreach ($result->exclusions as $excluded) {
+                $constraintIds = array_values(array_unique(array_column($excluded->violations, 'constraintId')));
+                $reasons = array_values(array_unique(array_column($excluded->violations, 'message')));
+                $cells = [$excluded->id, $definition->contexts[$excluded->contextId]->label($locale->value), $ja ? $definition->dimensions[$excluded->dimensionId]->name : $excluded->dimensionId, $formatter->format($excluded->value, $locale), implode(' / ', $constraintIds), implode(' / ', $reasons)];
+                $output .= '| ' . implode(' | ', array_map(MarkdownTableCell::escape(...), $cells)) . " |\n";
+            }
         }
         return $output;
     }
