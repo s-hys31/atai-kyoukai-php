@@ -9,24 +9,14 @@ use AtaiKyoukai\Definition\MissingValue;
 /** @internal */
 final class ValueFormatter
 {
-    /** @param int|string|bool|list<int|string|bool>|null|MissingValue $value */
-    public function format(int|string|bool|array|null|MissingValue $value, Locale $locale): string
+    public function format(mixed $value, Locale $locale): string
     {
-        if ($value instanceof MissingValue) {
-            return $locale === Locale::Japanese ? '項目なし' : 'Missing';
-        }
-        if ($value === null) {
-            return 'null';
-        }
-        if ($value === '') {
-            return $locale === Locale::Japanese ? '空文字' : 'Empty string';
-        }
-        if (is_bool($value)) {
-            return $value ? 'true' : 'false';
-        }
-        if (is_array($value)) {
-            return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        }
-        return (string) $value;
+        if ($value instanceof MissingValue) { return $locale === Locale::Japanese ? '項目なし' : 'Missing'; }
+        if ($value === null) { return 'null'; }
+        if ($value === '') { return $locale === Locale::Japanese ? '空文字' : 'Empty string'; }
+        if (is_bool($value)) { return $value ? 'true' : 'false'; }
+        if (is_array($value)) { return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR); }
+        if (is_int($value) || is_float($value) || is_string($value)) { return (string) $value; }
+        throw new \InvalidArgumentException('Only JSON-compatible values can be formatted.');
     }
 }

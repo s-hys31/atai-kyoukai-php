@@ -1,28 +1,11 @@
-# 公開API・互換性方針
+# 公開APIと互換性方針
 
-最終更新: 2026-07-13
+`AtaiKyoukai\Definition`直下の型、`DefinitionProvider`、Exporter、Validator、CLIを利用者向けAPIとします。`AtaiKyoukai\Internal`とExporterの`Internal`は公開契約ではありません。
 
-## 公開API
+v0.2はv0.1のFactor/Constraint中心APIを置き換える破壊的更新です。v0.xの間は、意味の曖昧さや誤った境界導出を直すための破壊的変更をminor releaseで行う可能性があります。stable release後はSemVerに従います。
 
-- `AtaiKyoukai\Definition`: Definition Providerを書くための型
-- `AtaiKyoukai\Validation\DefinitionValidator`と`Diagnostic`: 定義の事前検証
-- `AtaiKyoukai\Derivation\DerivationEngine`、`CoverageItem`、`CoverageTechnique`、`TestCase`、`TestCaseBuilder`: 導出結果のプログラム利用
-- `AtaiKyoukai\Export`: 各Exporterと`Locale`
-- `bin/atai-kyoukai`: CLI
+canonical JSONはschema versionごとの契約です。runtimeはv2だけを出力し、v1の文書とschemaは履歴・既存成果物の解釈用に残します。
 
-`AtaiKyoukai\Derivation\Constraint`、Export内部の並び順・値整形helper、Console実装は内部APIです。
+stable IDはoperation、context、dimension、技法、canonicalな対象値から決定論的に生成します。日本語ラベルや出力localeはIDへ含めません。
 
-## v0.1の契約
-
-- Factorの`baseline`を既定値とし、Contextの`baselines`は差分上書きとする。
-- IDはASCII英数字で始まり、ASCII英数字、`.`、`_`、`-`だけを使用する。
-- Coverage Itemのstable IDは`operation:context:factor:constraint:position`とする。
-- localeは表示名だけを変え、stable IDとcanonical値を変えない。
-- canonical JSONの破壊的変更時は`schemaVersion`を更新する。
-- 業務上の期待結果と会社固有のテスト仕様書は公開APIに含めない。
-
-`0.x`期間中は、必要な破壊的変更をminor versionで行う場合があります。`1.0.0`以降の破壊的変更はmajor versionで行い、deprecated APIには少なくとも1 minorの移行期間を設けます。
-
-## 将来のImporter
-
-OpenAPI等のImporterはDefinitionを構築する上流adapterとします。OpenAPI固有型をDerivationEngineやExporterへ持ち込まず、必要性が確認されるまでinterfaceやparser依存を先行実装しません。
+OpenAPI連携は将来の上流adapterとして追加できる構造を維持しますが、現在の公開APIには未実装のimporter interfaceを先行追加しません。

@@ -1,4 +1,6 @@
-# canonical JSON v1
+# canonical JSON v1（履歴資料）
+
+> v0.2 runtimeはv2だけを生成します。この文書とschemaはv0.1成果物を解釈するために残しています。
 
 canonical JSONは、人が直接保守するDefinitionではなく、再現性確認、CI成果物、差分、外部変換のための安定した導出結果です。正式な機械可読契約は[`schema/canonical-v1.schema.json`](../schema/canonical-v1.schema.json)です。
 

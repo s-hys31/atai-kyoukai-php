@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace AtaiKyoukai\Export;
 
-use AtaiKyoukai\Definition\MissingValue;
 use AtaiKyoukai\Derivation\CoverageItem;
 use AtaiKyoukai\Export\Internal\MarkdownTableCell;
+use AtaiKyoukai\Internal\CanonicalValue;
 
 final class CoverageDiffExporter
 {
@@ -16,35 +16,27 @@ final class CoverageDiffExporter
      */
     public function export(array $before, array $after): string
     {
-        $old = [];
-        $new = [];
-        foreach ($before as $item) {
-            $old[$item->id] = $item;
-        }
-        foreach ($after as $item) {
-            $new[$item->id] = $item;
-        }
-        $ids = array_unique([...array_keys($old), ...array_keys($new)]);
-        sort($ids);
+        $old = []; $new = [];
+        foreach ($before as $item) { $old[$item->id] = $item; }
+        foreach ($after as $item) { $new[$item->id] = $item; }
+        $ids = array_unique([...array_keys($old), ...array_keys($new)]); sort($ids);
         $output = "| Status | Coverage ID | Before | After |\n|---|---|---|---|\n";
         foreach ($ids as $id) {
-            $beforeItem = $old[$id] ?? null;
-            $afterItem = $new[$id] ?? null;
-            $beforeValue = $beforeItem === null ? '—' : $this->summary($beforeItem);
-            $afterValue = $afterItem === null ? '—' : $this->summary($afterItem);
-            $status = $beforeItem === null ? 'added' : ($afterItem === null ? 'removed' : ($beforeValue === $afterValue ? 'unchanged' : 'changed'));
+            $beforeValue = isset($old[$id]) ? $this->summary($old[$id]) : '—'; $afterValue = isset($new[$id]) ? $this->summary($new[$id]) : '—';
+            $status = !isset($old[$id]) ? 'added' : (!isset($new[$id]) ? 'removed' : ($beforeValue === $afterValue ? 'unchanged' : 'changed'));
             $output .= '| ' . implode(' | ', array_map(MarkdownTableCell::escape(...), [$status, $id, $beforeValue, $afterValue])) . " |\n";
         }
         return $output;
     }
-
     private function summary(CoverageItem $item): string
     {
-        return json_encode([
-            'inputs' => $item->inputs,
-            'partition' => $item->partition->id,
+        return CanonicalValue::encode([
+            'expectations' => array_map(static fn ($expectation): array => ['expected' => $expectation->expected, 'id' => $expectation->id, 'matcher' => $expectation->matcher->value, 'observable' => [$expectation->observable->kind, $expectation->observable->locator]], $item->expectations),
+            'fixture' => $item->fixture,
+            'origins' => array_map(static fn ($origin): array => ['boundary' => $origin->boundaryValue, 'partition' => $origin->partitionId, 'position' => $origin->relativePosition, 'side' => $origin->side], $item->origins),
+            'partition' => $item->partitionId,
             'technique' => $item->technique->value,
-            'value' => $item->value instanceof MissingValue ? ['kind' => 'missing'] : $item->value,
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            'value' => $item->value,
+        ]);
     }
 }

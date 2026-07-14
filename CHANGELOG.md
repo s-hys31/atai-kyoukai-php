@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-07-14
+
+- Replace Factor/Constraint modeling with DataElement, Projection, Domain, Partition, CoverageDimension, and Materializer.
+- Implement strict ordered-partition 2-value and 3-value boundary analysis with provenance.
+- Add declarative structured-data fixtures, filtered dataset relations, linear relations, and optional human-authored expectations.
+- Add canonical JSON v2 while retaining v1 documentation and schema as historical contracts.
+- Update Japanese matrix, Coverage Item, Test Case, CSV, and HTML artifacts for the v0.2 model.
+
 ## [0.1.0] - 2026-07-13
 
 ### Added
@@ -16,5 +24,6 @@
 - 定義のlintとCoverage Item差分
 - PHP 8.4とComposerを含むDev Container開発環境
 
-[Unreleased]: https://github.com/s-hys31/atai-kyoukai-php/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/s-hys31/atai-kyoukai-php/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/s-hys31/atai-kyoukai-php/releases/tag/v0.2.0
 [0.1.0]: https://github.com/s-hys31/atai-kyoukai-php/releases/tag/v0.1.0

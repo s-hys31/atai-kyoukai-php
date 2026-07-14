@@ -4,31 +4,14 @@ declare(strict_types=1);
 
 namespace AtaiKyoukai\Validation;
 
-use AtaiKyoukai\Definition\BooleanFactor;
-use AtaiKyoukai\Definition\BooleanValues;
-use AtaiKyoukai\Definition\CollectionFactor;
-use AtaiKyoukai\Definition\CollectionSize;
-use AtaiKyoukai\Definition\Constraint;
-use AtaiKyoukai\Definition\DateFactor;
-use AtaiKyoukai\Definition\DateRange;
-use AtaiKyoukai\Definition\DateTimeFactor;
-use AtaiKyoukai\Definition\DateTimeRange;
-use AtaiKyoukai\Definition\Decimal;
-use AtaiKyoukai\Definition\DecimalFactor;
-use AtaiKyoukai\Definition\DecimalRange;
+use AtaiKyoukai\Definition\AnalysisTechnique;
+use AtaiKyoukai\Definition\CoverageDimension;
 use AtaiKyoukai\Definition\Definition;
-use AtaiKyoukai\Definition\EnumFactor;
-use AtaiKyoukai\Definition\EnumValues;
-use AtaiKyoukai\Definition\FactorDefinition;
-use AtaiKyoukai\Definition\IntegerFactor;
-use AtaiKyoukai\Definition\IntegerRange;
-use AtaiKyoukai\Definition\Nullable;
-use AtaiKyoukai\Definition\OrderedIntegerPartition;
-use AtaiKyoukai\Definition\Required;
-use AtaiKyoukai\Definition\StringFactor;
-use AtaiKyoukai\Definition\StringLength;
-use AtaiKyoukai\Definition\StringPattern;
-use AtaiKyoukai\Definition\UniqueItems;
+use AtaiKyoukai\Definition\EquivalencePartition;
+use AtaiKyoukai\Definition\FiniteDomain;
+use AtaiKyoukai\Definition\OrderedPartition;
+use AtaiKyoukai\Definition\PartitionDefinition;
+use AtaiKyoukai\Derivation\CoverageValueDeriver;
 
 final class DefinitionValidator
 {
@@ -37,169 +20,135 @@ final class DefinitionValidator
     /** @return list<Diagnostic> */
     public function validate(Definition $definition): array
     {
-        /** @var list<Diagnostic> $diagnostics */
         $diagnostics = [];
-        $this->validateId($definition->operation->id, 'operation.id', $diagnostics);
+        $this->id($definition->operation->id, 'operation.id', $diagnostics);
+        if ($definition->elements === []) { $diagnostics[] = new Diagnostic('element.missing', 'elements', 'At least one data element is required.'); }
+        if ($definition->dimensions === []) { $diagnostics[] = new Diagnostic('dimension.missing', 'dimensions', 'At least one coverage dimension is required.'); }
+        if ($definition->contexts === []) { $diagnostics[] = new Diagnostic('context.missing', 'contexts', 'At least one context is required.'); }
 
-        if ($definition->factors === []) {
-            $diagnostics[] = new Diagnostic('factor.missing', 'factors', 'At least one factor is required.');
-        }
-        if ($definition->contexts === []) {
-            $diagnostics[] = new Diagnostic('context.missing', 'contexts', 'At least one context is required.');
-        }
-
-        foreach ($definition->factors as $factor) {
-            $factorPath = "factors.{$factor->id}";
-            $this->validateId($factor->id, $factorPath . '.id', $diagnostics);
-            $this->validateConstraints($factor, $factor->constraints, $factorPath . '.constraints', $diagnostics);
-            $this->validateBaseline($factor, $factor->baseline, $factor->constraints, $factorPath . '.baseline', $diagnostics);
-        }
-
+        foreach ($definition->elements as $element) { $this->id($element->id, "elements.{$element->id}.id", $diagnostics); }
         foreach ($definition->contexts as $context) {
-            $contextPath = "contexts.{$context->id}";
-            $this->validateId($context->id, $contextPath . '.id', $diagnostics);
-
-            foreach (array_keys($context->baselines) as $factorId) {
-                if (!isset($definition->factors[$factorId])) {
-                    $diagnostics[] = new Diagnostic('baseline.factor_unknown', "{$contextPath}.baselines.{$factorId}", 'Baseline override refers to an unknown factor.');
-                }
-            }
-            foreach ($context->constraintOverrides as $factorId => $constraints) {
-                if (!isset($definition->factors[$factorId])) {
-                    $diagnostics[] = new Diagnostic('constraint.factor_unknown', "{$contextPath}.constraintOverrides.{$factorId}", 'Constraint override refers to an unknown factor.');
-                    continue;
-                }
-                $this->validateConstraints($definition->factors[$factorId], $constraints, "{$contextPath}.constraintOverrides.{$factorId}", $diagnostics);
-            }
-
-            $baselines = $definition->baselinesFor($context);
-            foreach ($definition->factors as $factor) {
-                if (!array_key_exists($factor->id, $context->baselines) && !array_key_exists($factor->id, $context->constraintOverrides)) {
-                    continue;
-                }
-                $baseline = $baselines[$factor->id];
-                $path = "{$contextPath}.baselines.{$factor->id}";
-                $constraints = $context->constraintOverrides[$factor->id] ?? $factor->constraints;
-                $this->validateBaseline($factor, $baseline, $constraints, $path, $diagnostics);
+            $this->id($context->id, "contexts.{$context->id}.id", $diagnostics);
+            foreach (array_keys($context->baselineOverrides) as $elementId) {
+                if (!isset($definition->elements[$elementId])) { $diagnostics[] = new Diagnostic('baseline.element_unknown', "contexts.{$context->id}.baselineOverrides.{$elementId}", 'Baseline override refers to an unknown data element.'); }
             }
         }
-
+        foreach ($definition->dimensions as $dimension) { $this->dimension($definition, $dimension, $diagnostics); }
         return $diagnostics;
     }
 
-    /**
-     * @param list<Constraint> $constraints
-     * @param list<Diagnostic> $diagnostics
-     */
-    private function validateConstraints(FactorDefinition $factor, array $constraints, string $path, array &$diagnostics): void
+    /** @param list<Diagnostic> $diagnostics */
+    private function dimension(Definition $definition, CoverageDimension $dimension, array &$diagnostics): void
     {
-        if ($constraints === []) {
-            $diagnostics[] = new Diagnostic('constraint.missing', $path, 'At least one constraint is required.');
-            return;
+        $path = "dimensions.{$dimension->id}";
+        $this->id($dimension->id, $path . '.id', $diagnostics);
+        foreach ($dimension->projection->references() as $elementId) {
+            if (!isset($definition->elements[$elementId])) { $diagnostics[] = new Diagnostic('projection.element_unknown', $path . '.projection', "Projection refers to unknown data element {$elementId}."); }
         }
-        $ids = [];
-        foreach ($constraints as $index => $constraint) {
-            $constraintPath = "{$path}.{$index}";
-            $this->validateId($constraint->id, $constraintPath . '.id', $diagnostics);
-            if (isset($ids[$constraint->id])) {
-                $diagnostics[] = new Diagnostic('constraint.duplicate', $constraintPath . '.id', "Duplicate constraint id: {$constraint->id}");
-            }
-            $ids[$constraint->id] = true;
-            if (!$this->supports($factor, $constraint)) {
-                $diagnostics[] = new Diagnostic('constraint.type', $constraintPath, 'Constraint is not supported by this factor type.');
-            }
-            if ($constraint instanceof OrderedIntegerPartition) {
-                $this->validateId($constraint->lowerPartition->id, $constraintPath . '.lowerPartition.id', $diagnostics);
-                $this->validateId($constraint->upperPartition->id, $constraintPath . '.upperPartition.id', $diagnostics);
-            }
+        foreach ($dimension->contextIds as $contextId) {
+            if (!isset($definition->contexts[$contextId])) { $diagnostics[] = new Diagnostic('dimension.context_unknown', $path . '.contextIds', "Dimension refers to unknown context {$contextId}."); }
         }
-    }
+        foreach (array_filter([$dimension->materializer->elementId, $dimension->materializer->solveFor]) as $elementId) {
+            if (!isset($definition->elements[$elementId])) { $diagnostics[] = new Diagnostic('materializer.element_unknown', $path . '.materializer', "Materializer refers to unknown data element {$elementId}."); }
+        }
+        $partitionIds = [];
+        foreach ($dimension->partitions as $index => $partition) {
+            $this->id($partition->id, "{$path}.partitions.{$index}.id", $diagnostics);
+            if (isset($partitionIds[$partition->id])) { $diagnostics[] = new Diagnostic('partition.duplicate', "{$path}.partitions.{$index}.id", 'Partition ids must be unique within a dimension.'); }
+            $partitionIds[$partition->id] = true;
+        }
+        foreach ($dimension->expectationRules as $rule) {
+            if (!isset($partitionIds[$rule->partitionId])) { $diagnostics[] = new Diagnostic('expectation.partition_unknown', $path . '.expectationRules', "Expectation refers to unknown partition {$rule->partitionId}."); }
+        }
+        if ($dimension->technique === AnalysisTechnique::BoundaryValueAnalysis) { $this->orderedPartitions($dimension, $path, $diagnostics); }
+        else { $this->equivalencePartitions($dimension, $path, $diagnostics); }
 
-    private function supports(FactorDefinition $factor, Constraint $constraint): bool
-    {
-        if ($constraint instanceof Required || $constraint instanceof Nullable) {
-            return true;
-        }
-        return match (true) {
-            $factor instanceof IntegerFactor => $constraint instanceof IntegerRange || $constraint instanceof OrderedIntegerPartition,
-            $factor instanceof StringFactor => $constraint instanceof StringLength || $constraint instanceof StringPattern,
-            $factor instanceof DecimalFactor => $constraint instanceof DecimalRange,
-            $factor instanceof DateFactor => $constraint instanceof DateRange,
-            $factor instanceof DateTimeFactor => $constraint instanceof DateTimeRange,
-            $factor instanceof CollectionFactor => $constraint instanceof CollectionSize || $constraint instanceof UniqueItems,
-            $factor instanceof EnumFactor => $constraint instanceof EnumValues,
-            $factor instanceof BooleanFactor => $constraint instanceof BooleanValues,
-            default => false,
-        };
-    }
-
-    /**
-     * @param int|string|bool|list<int|string|bool> $baseline
-     * @param list<Constraint> $constraints
-     * @param list<Diagnostic> $diagnostics
-     */
-    private function validateBaseline(FactorDefinition $factor, int|string|bool|array $baseline, array $constraints, string $path, array &$diagnostics): void
-    {
-        $typeValid = match (true) {
-            $factor instanceof IntegerFactor => is_int($baseline),
-            $factor instanceof StringFactor, $factor instanceof DecimalFactor, $factor instanceof DateFactor, $factor instanceof DateTimeFactor => is_string($baseline),
-            // array_is_list is a runtime guard for context data not checked by PHPStan.
-            $factor instanceof CollectionFactor => is_array($baseline)
-                && array_is_list($baseline) // @phpstan-ignore function.alreadyNarrowedType
-                && $this->containsOnlyScalars($baseline),
-            $factor instanceof EnumFactor => is_int($baseline) || is_string($baseline),
-            $factor instanceof BooleanFactor => is_bool($baseline),
-            default => false,
-        };
-        if (!$typeValid) {
-            $diagnostics[] = new Diagnostic('baseline.type', $path, 'Baseline type must match the factor type.');
-            return;
-        }
-
-        foreach ($constraints as $constraint) {
+        foreach ($definition->contexts as $context) {
+            if (!$dimension->appliesTo($context->id)) { continue; }
+            $fixture = $definition->baselineFor($context);
             try {
-                $valid = match (true) {
-                    $constraint instanceof IntegerRange && is_int($baseline) => $baseline >= $constraint->minimum && $baseline <= $constraint->maximum,
-                    $constraint instanceof StringLength && is_string($baseline) => ($length = StringLength::characters($baseline)) >= $constraint->minimum && $length <= $constraint->maximum,
-                    $constraint instanceof StringPattern && is_string($baseline) => preg_match($constraint->pattern, $baseline) === 1,
-                    $constraint instanceof DecimalRange && is_string($baseline) => $constraint->contains(new Decimal($baseline, $constraint->step->scale)),
-                    $constraint instanceof DateRange && is_string($baseline) => $constraint->contains(DateRange::parse($baseline)),
-                    $constraint instanceof DateTimeRange && is_string($baseline) => $constraint->contains(DateTimeRange::parse($baseline)),
-                    $constraint instanceof CollectionSize && is_array($baseline) => count($baseline) >= $constraint->minimum && count($baseline) <= $constraint->maximum,
-                    $constraint instanceof UniqueItems && is_array($baseline) => $this->isUnique($baseline),
-                    $constraint instanceof EnumValues => in_array($baseline, $constraint->allowedValues, true),
-                    default => true,
-                };
-            } catch (\InvalidArgumentException) {
-                $valid = false;
-            }
-            if (!$valid) {
-                $diagnostics[] = new Diagnostic('baseline.invalid', $path, "Baseline must satisfy constraint {$constraint->id}.");
+                $baseline = $dimension->projection->evaluate($fixture);
+                if (!$dimension->domain->contains($baseline)) { throw new \DomainException('Projected baseline is outside the domain.'); }
+                $this->partitionFor($dimension, $baseline);
+                foreach ((new CoverageValueDeriver())->derive($dimension, $definition->boundaryPolicy) as $coverageValue) {
+                    $materialized = $dimension->materializer->materialize($fixture, $coverageValue->value, $dimension->projection);
+                    $actual = $dimension->projection->evaluate($materialized);
+                    if (!$dimension->domain->contains($actual) || $dimension->domain->canonical($actual) !== $dimension->domain->canonical($coverageValue->value)) {
+                        throw new \DomainException('Materialized fixture does not reproduce the target coverage value.');
+                    }
+                }
+            } catch (\Throwable $exception) {
+                $diagnostics[] = new Diagnostic('dimension.infeasible', "{$path}.contexts.{$context->id}", $exception->getMessage());
             }
         }
     }
 
     /** @param list<Diagnostic> $diagnostics */
-    private function validateId(string $id, string $path, array &$diagnostics): void
+    private function orderedPartitions(CoverageDimension $dimension, string $path, array &$diagnostics): void
     {
-        if (preg_match(self::ID_PATTERN, $id) !== 1) {
-            $diagnostics[] = new Diagnostic('id.invalid', $path, 'ID must start with an ASCII letter or digit and contain only letters, digits, dot, underscore, or hyphen.');
+        if (!$dimension->domain->ordered()) { $diagnostics[] = new Diagnostic('domain.unordered', $path . '.domain', 'BVA requires an ordered domain.'); return; }
+        if (!array_all($dimension->partitions, static fn (PartitionDefinition $partition): bool => $partition instanceof OrderedPartition)) { $diagnostics[] = new Diagnostic('partition.type', $path . '.partitions', 'BVA requires ordered partitions.'); return; }
+        /** @var list<OrderedPartition> $partitions */
+        $partitions = $dimension->partitions;
+        usort($partitions, function (OrderedPartition $left, OrderedPartition $right) use ($dimension): int {
+            if ($left->minimum === null) { return -1; }
+            if ($right->minimum === null) { return 1; }
+            return $dimension->domain->compare($left->minimum, $right->minimum);
+        });
+        foreach ($partitions as $partition) {
+            if (($partition->minimum !== null && !$dimension->domain->contains($partition->minimum)) || ($partition->maximum !== null && !$dimension->domain->contains($partition->maximum)) || ($partition->minimum !== null && $partition->maximum !== null && $dimension->domain->compare($partition->minimum, $partition->maximum) > 0)) {
+                $diagnostics[] = new Diagnostic('partition.bounds', $path . '.partitions.' . $partition->id, 'Partition bounds must be ordered and inside the domain.');
+            }
+        }
+        $first = $partitions[0]; $last = $partitions[count($partitions) - 1];
+        if (!$this->sameBound($dimension, $first->minimum, $dimension->domain->minimum())) { $diagnostics[] = new Diagnostic('partition.gap', $path . '.partitions', 'First partition must start at the domain minimum.'); }
+        if (!$this->sameBound($dimension, $last->maximum, $dimension->domain->maximum())) { $diagnostics[] = new Diagnostic('partition.gap', $path . '.partitions', 'Last partition must end at the domain maximum.'); }
+        for ($index = 1; $index < count($partitions); $index++) {
+            $previous = $partitions[$index - 1]; $current = $partitions[$index];
+            if ($previous->maximum === null || $current->minimum === null || $dimension->domain->successor($previous->maximum) === null || $dimension->domain->compare($dimension->domain->successor($previous->maximum), $current->minimum) !== 0) {
+                $diagnostics[] = new Diagnostic('partition.coverage', $path . '.partitions', "Partitions {$previous->id} and {$current->id} overlap or leave a gap.");
+            }
         }
     }
 
-    /** @param list<int|string|bool> $values */
-    private function isUnique(array $values): bool
+    /** @param list<Diagnostic> $diagnostics */
+    private function equivalencePartitions(CoverageDimension $dimension, string $path, array &$diagnostics): void
     {
-        $encoded = array_map(
-            static fn (int|string|bool $value): string => get_debug_type($value) . ':' . json_encode($value, JSON_THROW_ON_ERROR),
-            $values,
-        );
-        return count($encoded) === count(array_unique($encoded));
+        if (!array_all($dimension->partitions, static fn (PartitionDefinition $partition): bool => $partition instanceof EquivalencePartition)) { $diagnostics[] = new Diagnostic('partition.type', $path . '.partitions', 'EP requires equivalence partitions.'); return; }
+        /** @var list<EquivalencePartition> $partitions */
+        $partitions = $dimension->partitions;
+        $remaining = array_values(array_filter($partitions, static fn (EquivalencePartition $partition): bool => $partition->remaining));
+        if (count($remaining) > 1 || ($remaining !== [] && $partitions[count($partitions) - 1] !== $remaining[0])) { $diagnostics[] = new Diagnostic('partition.remaining', $path . '.partitions', 'At most one remaining partition is allowed and it must be last.'); }
+        if ($dimension->domain instanceof FiniteDomain) {
+            foreach ($dimension->domain->values as $value) {
+                try { $this->partitionFor($dimension, $value); } catch (\Throwable $exception) { $diagnostics[] = new Diagnostic('partition.coverage', $path . '.partitions', $exception->getMessage()); }
+            }
+        } elseif ($remaining === []) {
+            $diagnostics[] = new Diagnostic('partition.coverage', $path . '.partitions', 'An infinite EP domain requires a remaining partition.');
+        }
+        foreach ($partitions as $partition) {
+            foreach ($partition->representatives as $representative) {
+                if (!$dimension->domain->contains($representative->value)) { $diagnostics[] = new Diagnostic('representative.domain', $path . '.partitions.' . $partition->id, 'Representative is outside the domain.'); continue; }
+                try { if ($this->partitionFor($dimension, $representative->value) !== $partition->id) { throw new \DomainException('Representative belongs to a different partition.'); } } catch (\Throwable $exception) { $diagnostics[] = new Diagnostic('representative.partition', $path . '.partitions.' . $partition->id, $exception->getMessage()); }
+            }
+        }
     }
 
-    /** @param array<mixed> $values */
-    private function containsOnlyScalars(array $values): bool
+    private function partitionFor(CoverageDimension $dimension, mixed $value): string
     {
-        return array_all($values, static fn (mixed $value): bool => is_int($value) || is_string($value) || is_bool($value));
+        $matches = [];
+        $matchedEarlier = false;
+        foreach ($dimension->partitions as $partition) {
+            $contains = $partition instanceof OrderedPartition
+                ? $partition->contains($dimension->domain, $value)
+                : ($partition instanceof EquivalencePartition && $partition->contains($value, $matchedEarlier));
+            if ($contains) { $matches[] = $partition->id; $matchedEarlier = true; }
+        }
+        if (count($matches) !== 1) { throw new \DomainException('Every domain value must belong to exactly one partition.'); }
+        return $matches[0];
     }
+
+    private function sameBound(CoverageDimension $dimension, mixed $left, mixed $right): bool { return $left === null || $right === null ? $left === $right : $dimension->domain->compare($left, $right) === 0; }
+    /** @param list<Diagnostic> $diagnostics */
+    private function id(string $id, string $path, array &$diagnostics): void { if (preg_match(self::ID_PATTERN, $id) !== 1) { $diagnostics[] = new Diagnostic('id.invalid', $path, 'ID must use ASCII letters, digits, dot, underscore, or hyphen.'); } }
 }

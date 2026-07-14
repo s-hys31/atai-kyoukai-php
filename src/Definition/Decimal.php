@@ -52,6 +52,15 @@ final readonly class Decimal
         return $this->units <=> $other->units;
     }
 
+    public function isAlignedWith(self $anchor, self $step): bool
+    {
+        $this->assertSameScale($anchor); $this->assertSameScale($step);
+        $stepUnits = $step->units;
+        if ($stepUnits <= 0) { throw new \InvalidArgumentException('Alignment step must be positive.'); }
+        $remainder = static function (int $units) use ($stepUnits): int { $value = $units % $stepUnits; return $value < 0 ? $value + $stepUnits : $value; };
+        return $remainder($this->units) === $remainder($anchor->units);
+    }
+
     private static function fromUnits(int $units, int $scale): self
     {
         $factor = 10 ** $scale;

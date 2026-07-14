@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:atai-kyoukai:canonical:v2",
+  "title": "Atai Kyoukai canonical derivation result v2",
+  "type": "object",
+  "required": ["schemaVersion", "operation", "boundaryPolicy", "elements", "contexts", "dimensions", "coverageItems", "testCases"],
+  "properties": {
+    "schemaVersion": { "const": "2" },
+    "operation": { "$ref": "#/$defs/operation" },
+    "boundaryPolicy": { "enum": ["2-value", "3-value"] },
+    "elements": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/element" } },
+    "contexts": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/context" } },
+    "dimensions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/dimension" } },
+    "coverageItems": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/coverageItem" } },
+    "testCases": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/testCase" } }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
+    "jsonValue": {},
+    "object": { "type": "object", "additionalProperties": { "$ref": "#/$defs/jsonValue" } },
+    "operation": {
+      "type": "object", "required": ["id", "method", "path"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "method": { "type": "string", "pattern": "^[A-Z]+$" }, "path": { "type": "string", "pattern": "^/" } },
+      "additionalProperties": false
+    },
+    "binding": {
+      "type": "object", "required": ["kind", "locator"],
+      "properties": { "kind": { "type": "string", "minLength": 1 }, "locator": { "type": "string", "minLength": 1 } },
+      "additionalProperties": false
+    },
+    "element": {
+      "type": "object", "required": ["id", "name", "type", "binding"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "name": { "type": "string", "minLength": 1 }, "type": { "enum": ["integer", "string", "boolean", "decimal", "date", "datetime", "list", "record", "dataset"] }, "binding": { "$ref": "#/$defs/binding" } },
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object", "required": ["id", "labels", "description", "baseline"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "labels": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } }, "description": { "type": ["string", "null"] }, "baseline": { "$ref": "#/$defs/object" } },
+      "additionalProperties": false
+    },
+    "domain": {
+      "type": "object", "required": ["type", "ordered", "minimum", "maximum"],
+      "properties": { "type": { "enum": ["integer", "decimal", "date", "datetime", "finite"] }, "ordered": { "type": "boolean" }, "minimum": { "$ref": "#/$defs/jsonValue" }, "maximum": { "$ref": "#/$defs/jsonValue" }, "step": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "string" }] }, "scale": { "type": "integer", "minimum": 0 }, "stepDays": { "type": "integer", "minimum": 1 }, "stepSeconds": { "type": "integer", "minimum": 1 }, "values": { "type": "array", "minItems": 1 } },
+      "additionalProperties": false
+    },
+    "partition": {
+      "type": "object", "required": ["id", "kind", "labels"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "kind": { "enum": ["ordered", "equivalence"] }, "labels": { "type": "object", "additionalProperties": { "type": "string" } }, "minimum": { "$ref": "#/$defs/jsonValue" }, "maximum": { "$ref": "#/$defs/jsonValue" }, "remaining": { "type": "boolean" }, "values": { "type": "array" }, "representatives": { "type": "array", "items": { "type": "object", "required": ["id", "value"] } } },
+      "additionalProperties": false
+    },
+    "dimension": {
+      "type": "object", "required": ["id", "name", "technique", "contexts", "projection", "domain", "partitions"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "name": { "type": "string", "minLength": 1 }, "technique": { "enum": ["BVA", "EP"] }, "contexts": { "type": "array", "items": { "$ref": "#/$defs/id" } }, "projection": { "type": "object", "required": ["kind", "references", "expression"], "properties": { "kind": { "type": "string" }, "references": { "type": "array", "items": { "$ref": "#/$defs/id" } }, "expression": { "type": "object", "required": ["kind"] } }, "additionalProperties": false }, "domain": { "$ref": "#/$defs/domain" }, "partitions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/partition" } } },
+      "additionalProperties": false
+    },
+    "expectation": {
+      "type": "object", "required": ["id", "observable", "matcher", "expected", "description", "specificationReference"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "observable": { "type": "object", "required": ["kind", "locator"], "properties": { "kind": { "type": "string" }, "locator": { "type": "string" } }, "additionalProperties": false }, "matcher": { "enum": ["equals", "contains", "absent", "count"] }, "expected": { "$ref": "#/$defs/jsonValue" }, "description": { "type": ["string", "null"] }, "specificationReference": { "type": ["string", "null"] } },
+      "additionalProperties": false
+    },
+    "coverageItem": {
+      "type": "object", "required": ["id", "contextId", "dimensionId", "partitionId", "technique", "value", "origins", "fixture", "expectations"],
+      "properties": { "id": { "type": "string", "minLength": 1 }, "contextId": { "$ref": "#/$defs/id" }, "dimensionId": { "$ref": "#/$defs/id" }, "partitionId": { "$ref": "#/$defs/id" }, "technique": { "enum": ["BVA", "EP"] }, "value": { "$ref": "#/$defs/jsonValue" }, "origins": { "type": "array", "items": { "type": "object", "required": ["partitionId", "side", "boundaryValue", "relativePosition"], "properties": { "partitionId": { "$ref": "#/$defs/id" }, "side": { "enum": ["minimum", "maximum"] }, "boundaryValue": { "$ref": "#/$defs/jsonValue" }, "relativePosition": { "enum": ["before", "on", "after"] } }, "additionalProperties": false } }, "fixture": { "$ref": "#/$defs/object" }, "expectations": { "type": "array", "items": { "$ref": "#/$defs/expectation" } } },
+      "additionalProperties": false
+    },
+    "testCase": {
+      "type": "object", "required": ["id", "contextId", "coverageItemIds", "fixture", "expectations"],
+      "properties": { "id": { "type": "string", "pattern": "^TC-[0-9]+$" }, "contextId": { "$ref": "#/$defs/id" }, "coverageItemIds": { "type": "array", "minItems": 1, "items": { "type": "string" } }, "fixture": { "$ref": "#/$defs/object" }, "expectations": { "type": "array", "items": { "$ref": "#/$defs/expectation" } } },
+      "additionalProperties": false
+    }
+  }
+}

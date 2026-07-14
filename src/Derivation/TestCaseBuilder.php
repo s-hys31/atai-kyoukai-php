@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace AtaiKyoukai\Derivation;
 
 use AtaiKyoukai\Definition\Definition;
-use AtaiKyoukai\Export\CoverageItemOrder;
+use AtaiKyoukai\Definition\Expectation;
+use AtaiKyoukai\Internal\CanonicalValue;
 
 final class TestCaseBuilder
 {
@@ -19,14 +20,27 @@ final class TestCaseBuilder
         /** @var array<string, TestCase> $cases */
         $cases = [];
         foreach ($items as $item) {
-            $signature = $item->contextId . ':' . json_encode($item->inputs, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-            if (isset($cases[$signature])) {
-                $existing = $cases[$signature];
-                $cases[$signature] = new TestCase($existing->contextId, $existing->inputs, [...$existing->coverageItems, $item]);
-            } else {
-                $cases[$signature] = new TestCase($item->contextId, $item->inputs, [$item]);
+            $signature = $item->contextId . ':' . CanonicalValue::hash($item->fixture);
+            if (!isset($cases[$signature])) {
+                $cases[$signature] = new TestCase($item->contextId, $item->fixture, [$item], $item->expectations);
+                continue;
             }
+            $case = $cases[$signature];
+            $cases[$signature] = new TestCase($case->contextId, $case->fixture, [...$case->coverageItems, $item], $this->mergeExpectations($case->expectations, $item->expectations));
         }
         return array_values($cases);
+    }
+
+    /**
+     * @param list<Expectation> $left
+     * @param list<Expectation> $right
+     * @return list<Expectation>
+     */
+    private function mergeExpectations(array $left, array $right): array
+    {
+        $byId = [];
+        foreach ([...$left, ...$right] as $expectation) { $byId[$expectation->id] = $expectation; }
+        ksort($byId);
+        return array_values($byId);
     }
 }

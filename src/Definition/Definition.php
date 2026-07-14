@@ -7,66 +7,29 @@ namespace AtaiKyoukai\Definition;
 final readonly class Definition
 {
     /**
+     * @param array<string, DataElement> $elements
+     * @param array<string, CoverageDimension> $dimensions
      * @param array<string, Context> $contexts
-     * @param array<string, FactorDefinition> $factors
      */
     private function __construct(
         public Operation $operation,
-        public BvaMode $bvaMode,
+        public BoundaryPolicy $boundaryPolicy,
+        public array $elements = [],
+        public array $dimensions = [],
         public array $contexts = [],
-        public array $factors = [],
     ) {}
 
-    public static function for(Operation $operation, BvaMode $bvaMode): self
+    public static function for(Operation $operation, BoundaryPolicy $boundaryPolicy = BoundaryPolicy::ThreeValue): self { return new self($operation, $boundaryPolicy); }
+    public function withElement(DataElement $element): self { $elements = $this->elements; if (isset($elements[$element->id])) { throw new \InvalidArgumentException("Duplicate element: {$element->id}"); } $elements[$element->id] = $element; return new self($this->operation, $this->boundaryPolicy, $elements, $this->dimensions, $this->contexts); }
+    public function withDimension(CoverageDimension $dimension): self { $dimensions = $this->dimensions; if (isset($dimensions[$dimension->id])) { throw new \InvalidArgumentException("Duplicate dimension: {$dimension->id}"); } $dimensions[$dimension->id] = $dimension; return new self($this->operation, $this->boundaryPolicy, $this->elements, $dimensions, $this->contexts); }
+    public function withContext(Context $context): self { $contexts = $this->contexts; if (isset($contexts[$context->id])) { throw new \InvalidArgumentException("Duplicate context: {$context->id}"); } $contexts[$context->id] = $context; return new self($this->operation, $this->boundaryPolicy, $this->elements, $this->dimensions, $contexts); }
+
+    /** @return array<string, mixed> */
+    public function baselineFor(Context $context): array
     {
-        return new self($operation, $bvaMode);
-    }
-
-    /**
-     * @param array<string, int|string|bool|list<int|string|bool>> $baselines Factor baseline overrides for this context
-     * @param array<string, list<Constraint>> $constraintOverrides
-     * @param array<string, string> $labels
-     */
-    public function withContext(
-        string $id,
-        array $baselines = [],
-        array $constraintOverrides = [],
-        array $labels = [],
-        ?string $description = null,
-    ): self
-    {
-        $contexts = $this->contexts;
-        if (isset($contexts[$id])) {
-            throw new \InvalidArgumentException("Duplicate context id: {$id}");
-        }
-        $contexts[$id] = new Context($id, $baselines, $constraintOverrides, $labels, $description);
-
-        return new self($this->operation, $this->bvaMode, $contexts, $this->factors);
-    }
-
-    public function withFactor(FactorDefinition $factor): self
-    {
-        $factors = $this->factors;
-        if (isset($factors[$factor->id])) {
-            throw new \InvalidArgumentException("Duplicate factor id: {$factor->id}");
-        }
-        $factors[$factor->id] = $factor;
-
-        return new self($this->operation, $this->bvaMode, $this->contexts, $factors);
-    }
-
-    /**
-     * Returns every factor's effective baseline for a context.
-     *
-     * @return array<string, int|string|bool|list<int|string|bool>>
-     */
-    public function baselinesFor(Context $context): array
-    {
-        $baselines = [];
-        foreach ($this->factors as $factor) {
-            $baselines[$factor->id] = $context->baselines[$factor->id] ?? $factor->baseline;
-        }
-        ksort($baselines);
-        return $baselines;
+        $fixture = [];
+        foreach ($this->elements as $element) { $fixture[$element->id] = $context->baselineOverrides[$element->id] ?? $element->baseline; }
+        ksort($fixture);
+        return $fixture;
     }
 }

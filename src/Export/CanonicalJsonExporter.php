@@ -5,100 +5,80 @@ declare(strict_types=1);
 namespace AtaiKyoukai\Export;
 
 use AtaiKyoukai\Definition\Definition;
-use AtaiKyoukai\Definition\BooleanFactor;
-use AtaiKyoukai\Definition\CollectionFactor;
-use AtaiKyoukai\Definition\DateFactor;
-use AtaiKyoukai\Definition\DateTimeFactor;
-use AtaiKyoukai\Definition\DecimalFactor;
-use AtaiKyoukai\Definition\EnumFactor;
-use AtaiKyoukai\Definition\FactorDefinition;
-use AtaiKyoukai\Definition\IntegerFactor;
-use AtaiKyoukai\Definition\StringFactor;
+use AtaiKyoukai\Definition\DateDomain;
+use AtaiKyoukai\Definition\DateTimeDomain;
+use AtaiKyoukai\Definition\DecimalDomain;
+use AtaiKyoukai\Definition\EquivalencePartition;
+use AtaiKyoukai\Definition\Expectation;
+use AtaiKyoukai\Definition\FiniteDomain;
+use AtaiKyoukai\Definition\IntegerDomain;
+use AtaiKyoukai\Definition\Operand;
+use AtaiKyoukai\Definition\OrderedPartition;
+use AtaiKyoukai\Definition\Predicate;
+use AtaiKyoukai\Definition\Projection;
 use AtaiKyoukai\Derivation\CoverageItem;
-use AtaiKyoukai\Definition\MissingValue;
+use AtaiKyoukai\Derivation\TestCaseBuilder;
+use AtaiKyoukai\Internal\CanonicalValue;
 
 final class CanonicalJsonExporter
 {
     /** @param list<CoverageItem> $items */
     public function export(Definition $definition, array $items): string
     {
-        usort($items, static fn (CoverageItem $a, CoverageItem $b): int => $a->id <=> $b->id);
-        $coverage = array_map(fn (CoverageItem $item): array => [
-            'constraintId' => $item->constraintId,
-            'contextId' => $item->contextId,
-            'factorId' => $item->factorId,
-            'id' => $item->id,
-            'inputs' => (object) $item->inputs,
-            'partition' => $item->partition->id,
-            'position' => $item->position,
-            'technique' => $item->technique->value,
-            'value' => $this->value($item->value),
-        ], $items);
-
-        $contexts = [];
-        foreach ($definition->contexts as $context) {
-            $labels = $context->labels;
-            ksort($labels);
-            $contexts[] = [
-                'baselines' => $definition->baselinesFor($context),
-                'description' => $context->description,
-                'id' => $context->id,
-                'labels' => (object) $labels,
-            ];
+        usort($items, static fn (CoverageItem $left, CoverageItem $right): int => $left->id <=> $right->id);
+        $elements = array_map(static fn ($element): array => ['binding' => ['kind' => $element->binding->kind->value, 'locator' => $element->binding->locator], 'id' => $element->id, 'name' => $element->name, 'type' => $element->type->value], array_values($definition->elements));
+        usort($elements, static fn (array $left, array $right): int => $left['id'] <=> $right['id']);
+        $contexts = array_map(fn ($context): array => ['baseline' => CanonicalValue::normalize($definition->baselineFor($context)), 'description' => $context->description, 'id' => $context->id, 'labels' => (object) CanonicalValue::normalize($context->labels)], array_values($definition->contexts));
+        usort($contexts, static fn (array $left, array $right): int => $left['id'] <=> $right['id']);
+        $dimensions = [];
+        foreach ($definition->dimensions as $dimension) {
+            $partitions = array_map(static fn ($partition): array => $partition instanceof OrderedPartition
+                ? ['id' => $partition->id, 'kind' => 'ordered', 'labels' => (object) CanonicalValue::normalize($partition->labels), 'maximum' => $partition->maximum, 'minimum' => $partition->minimum]
+                : ['id' => $partition->id, 'kind' => 'equivalence', 'labels' => (object) CanonicalValue::normalize($partition->labels), 'remaining' => $partition instanceof EquivalencePartition ? $partition->remaining : false, 'representatives' => $partition instanceof EquivalencePartition ? array_map(static fn ($representative): array => ['id' => $representative->id, 'value' => $representative->value], $partition->representatives) : [], 'values' => $partition instanceof EquivalencePartition ? $partition->values : []], $dimension->partitions);
+            $domain = ['maximum' => $dimension->domain->maximum(), 'minimum' => $dimension->domain->minimum(), 'ordered' => $dimension->domain->ordered(), 'type' => $dimension->domain->type()];
+            if ($dimension->domain instanceof IntegerDomain) { $domain['step'] = $dimension->domain->step; }
+            if ($dimension->domain instanceof DecimalDomain) { $domain['scale'] = $dimension->domain->scale; $domain['step'] = $dimension->domain->step; }
+            if ($dimension->domain instanceof DateDomain) { $domain['stepDays'] = $dimension->domain->stepDays; }
+            if ($dimension->domain instanceof DateTimeDomain) { $domain['stepSeconds'] = $dimension->domain->stepSeconds; }
+            if ($dimension->domain instanceof FiniteDomain) { $domain['values'] = $dimension->domain->values; }
+            $dimensions[] = ['contexts' => $dimension->contextIds, 'domain' => $domain, 'id' => $dimension->id, 'name' => $dimension->name, 'partitions' => $partitions, 'projection' => ['expression' => $this->projection($dimension->projection), 'kind' => $dimension->projection->kind, 'references' => $dimension->projection->references()], 'technique' => $dimension->technique->value];
         }
-        usort($contexts, static fn (array $a, array $b): int => $a['id'] <=> $b['id']);
-
-        $factors = [];
-        foreach ($definition->factors as $factor) {
-            $factors[] = [
-                'id' => $factor->id,
-                'name' => $factor->name,
-                'source' => [
-                    'kind' => $factor->source->kind->value,
-                    'locator' => $factor->source->locator,
-                ],
-                'type' => $this->factorType($factor),
-            ];
-        }
-        usort($factors, static fn (array $a, array $b): int => $a['id'] <=> $b['id']);
-
-        $document = [
-            'bvaMode' => $definition->bvaMode->value,
-            'contexts' => $contexts,
-            'coverageItems' => $coverage,
-            'factors' => $factors,
-            'operation' => [
-                'id' => $definition->operation->id,
-                'method' => $definition->operation->method,
-                'path' => $definition->operation->path,
-            ],
-            'schemaVersion' => '1',
-        ];
-
+        usort($dimensions, static fn (array $left, array $right): int => $left['id'] <=> $right['id']);
+        $coverage = array_map(fn (CoverageItem $item): array => ['contextId' => $item->contextId, 'dimensionId' => $item->dimensionId, 'expectations' => $this->expectations($item->expectations), 'fixture' => (object) CanonicalValue::normalize($item->fixture), 'id' => $item->id, 'origins' => array_map(static fn ($origin): array => ['boundaryValue' => $origin->boundaryValue, 'partitionId' => $origin->partitionId, 'relativePosition' => $origin->relativePosition, 'side' => $origin->side], $item->origins), 'partitionId' => $item->partitionId, 'technique' => $item->technique->value, 'value' => $item->value], $items);
+        $cases = [];
+        foreach ((new TestCaseBuilder())->build($definition, $items) as $index => $case) { $cases[] = ['contextId' => $case->contextId, 'coverageItemIds' => array_map(static fn ($item): string => $item->id, $case->coverageItems), 'expectations' => $this->expectations($case->expectations), 'fixture' => (object) CanonicalValue::normalize($case->fixture), 'id' => sprintf('TC-%03d', $index + 1)]; }
+        $document = ['boundaryPolicy' => $definition->boundaryPolicy->value, 'contexts' => $contexts, 'coverageItems' => $coverage, 'dimensions' => $dimensions, 'elements' => $elements, 'operation' => ['id' => $definition->operation->id, 'method' => $definition->operation->method, 'path' => $definition->operation->path], 'schemaVersion' => '2', 'testCases' => $cases];
         return json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
     }
-
-    private function factorType(FactorDefinition $factor): string
-    {
-        return match (true) {
-            $factor instanceof IntegerFactor => 'integer',
-            $factor instanceof StringFactor => 'string',
-            $factor instanceof DecimalFactor => 'decimal',
-            $factor instanceof DateFactor => 'date',
-            $factor instanceof DateTimeFactor => 'datetime',
-            $factor instanceof CollectionFactor => 'collection',
-            $factor instanceof EnumFactor => 'enum',
-            $factor instanceof BooleanFactor => 'boolean',
-            default => throw new \LogicException('Unsupported factor type: ' . $factor::class),
-        };
-    }
-
     /**
-     * @param int|string|bool|list<int|string|bool>|null|MissingValue $value
-     * @return int|string|bool|list<int|string|bool>|array{kind: string}|null
+     * @param list<Expectation> $expectations
+     * @return list<array<string, mixed>>
      */
-    private function value(int|string|bool|array|null|MissingValue $value): int|string|bool|array|null
+    private function expectations(array $expectations): array { return array_map(static fn (Expectation $expectation): array => ['description' => $expectation->description, 'expected' => $expectation->expected, 'id' => $expectation->id, 'matcher' => $expectation->matcher->value, 'observable' => ['kind' => $expectation->observable->kind, 'locator' => $expectation->observable->locator], 'specificationReference' => $expectation->specificationReference], $expectations); }
+
+    /** @return array<string, mixed> */
+    private function projection(Projection $projection): array
     {
-        return $value instanceof MissingValue ? ['kind' => 'missing'] : $value;
+        $expression = ['kind' => $projection->kind];
+        if ($projection->elementId !== null) { $expression['elementId'] = $projection->elementId; }
+        if ($projection->left !== null) { $expression['left'] = $this->projection($projection->left); }
+        if ($projection->right !== null) { $expression['right'] = $this->projection($projection->right); }
+        if ($projection->kind === 'constant') { $expression['value'] = $projection->constant; }
+        if ($projection->predicate !== null) { $expression['predicate'] = $this->predicate($projection->predicate); }
+        if ($projection->pattern !== null) { $expression['pattern'] = $projection->pattern; }
+        return $expression;
     }
+
+    /** @return array<string, mixed> */
+    private function predicate(Predicate $predicate): array
+    {
+        $expression = ['operator' => $predicate->operator];
+        if ($predicate->left !== null) { $expression['left'] = $this->operand($predicate->left); }
+        if ($predicate->right !== null) { $expression['right'] = $this->operand($predicate->right); }
+        if ($predicate->children !== []) { $expression['children'] = array_map($this->predicate(...), $predicate->children); }
+        return $expression;
+    }
+
+    /** @return array{kind: string, value: mixed} */
+    private function operand(Operand $operand): array { return ['kind' => $operand->kind, 'value' => $operand->value]; }
 }

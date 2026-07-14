@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace AtaiKyoukai\Derivation;
 
-use AtaiKyoukai\Definition\Partition;
-use AtaiKyoukai\Definition\MissingValue;
+use AtaiKyoukai\Definition\Expectation;
 
 final readonly class CoverageItem
 {
     /**
-     * @param int|string|bool|list<int|string|bool>|null|MissingValue $value
-     * @param array<string, int|string|bool|list<int|string|bool>|null> $inputs
+     * @param list<BoundaryOrigin> $origins
+     * @param array<string, mixed> $fixture
+     * @param list<Expectation> $expectations
      */
     public function __construct(
         public string $id,
         public string $contextId,
-        public string $factorId,
-        public string $constraintId,
-        public string $position,
-        public int|string|bool|array|null|MissingValue $value,
-        public Partition $partition,
+        public string $dimensionId,
+        public string $partitionId,
         public CoverageTechnique $technique,
-        public array $inputs,
+        public mixed $value,
+        public array $origins,
+        public array $fixture,
+        public array $expectations = [],
     ) {}
 }

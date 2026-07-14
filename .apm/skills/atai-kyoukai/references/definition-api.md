@@ -1,60 +1,54 @@
-# Definition API
+# Definition API v0.2
 
-Read the installed source when constructor details differ from this package version. Prefer named arguments in new definitions so reviews expose meaning.
+Read installed source if signatures differ. Use stable ASCII IDs and localized labels.
 
-## Definition skeleton
+## Skeleton
 
 ```php
-final class CreateOrderDefinition implements DefinitionProvider
-{
-    public function provide(): Definition
-    {
-        return Definition::for(
-            operation: new Operation('create-order', 'POST', '/orders'),
-            bvaMode: BvaMode::ThreeValue,
-        )
-            ->withContext('standard-member')
-            ->withFactor(Factor::integer(
-                id: 'quantity',
-                name: '注文数',
-                source: FactorSource::requestBody('/quantity'),
-                baseline: 3,
-                constraints: [new IntegerRange('quantity-range', 1, 5)],
-            ));
-    }
-}
+$domain = IntegerDomain::between(0, 10);
+
+return Definition::for(new Operation('create-order', 'POST', '/orders'))
+    ->withElement(DataElement::integer(
+        'quantity', '注文数', Binding::requestBody('/quantity'), 3,
+    ))
+    ->withDimension(new CoverageDimension(
+        'quantity-range',
+        '注文数の受付範囲',
+        Projection::identity('quantity'),
+        $domain,
+        AnalysisTechnique::BoundaryValueAnalysis,
+        OrderedPartitions::aroundAcceptedRange($domain, 1, 5),
+        Materializer::assign('quantity'),
+    ))
+    ->withContext(Context::named('standard-member'));
 ```
 
-Use stable ASCII kebab-case IDs for operations, contexts, factors, constraints, and partitions. Use localized display names for people.
+## Model selection
 
-## Factor and constraint selection
-
-| Input kind | Factor factory | Typical constraints |
+| Raw data | Projection | Typical technique/materializer |
 |---|---|---|
-| Integer | `Factor::integer` | `IntegerRange`, `OrderedIntegerPartition`, `Required`, `Nullable` |
-| Exact decimal | `Factor::decimal` | `DecimalRange`, `Required`, `Nullable` |
-| Date | `Factor::date` | `DateRange`, `Required`, `Nullable` |
-| Date-time | `Factor::dateTime` | `DateTimeRange`, `Required`, `Nullable` |
-| String | `Factor::string` | `StringLength`, `StringPattern`, `Required`, `Nullable` |
-| Collection | `Factor::collection` | `CollectionSize`, `UniqueItems`, `Required`, `Nullable` |
-| Finite scalar set | `Factor::enum` | `EnumValues`, `Required`, `Nullable` |
-| PHP backed enum | `Factor::backedEnum` | Allowed enum cases plus an invalid example |
-| Boolean | `Factor::boolean` | `BooleanValues`, `Required`, `Nullable` |
+| integer | `identity` | BVA / `assign` |
+| string | `length` | BVA / `stringLength` |
+| list | `count` | BVA / `listCount` |
+| dataset | `filteredCount` | BVA / `filteredCount` |
+| dataset | `exists` | EP / explicit `examples` |
+| list | `unique` | EP / explicit `examples` |
+| optional element | `present` or `nonNull` | EP / explicit `examples` |
+| string | `matchesPattern` | EP / explicit `examples` |
+| integer relation | `add` / `subtract` | BVA / `solveLinear` |
 
-Never use float for exact decimal constraints. Construct bounds and steps with `Decimal` and use string baselines.
+Use `IntegerDomain`, `DecimalDomain`, `DateDomain`, or `DateTimeDomain` for ordered values. Use `FiniteDomain` with `EquivalencePartition` and explicit `Representative`s for classification. Never use float for exact decimal values.
 
-For pattern, enum, collection uniqueness, and other non-numeric partitions, supply explicit valid and invalid examples. The library derives from declared examples; it does not synthesize arbitrary domain values.
+`OrderedPartitions::aroundAcceptedRange()` safely creates below/accepted/above partitions inside a bounded or unbounded Domain. For custom ordered partitions, cover the Domain exactly once without gaps or overlaps.
 
-## Factor sources
+## Bindings and Fixtures
 
-Use `FactorSource::requestBody`, `requestQuery`, `requestPath`, `requestHeader`, or `requestCookie` for HTTP inputs. Use `database`, `identity`, `clock`, `config`, or `external` for preconditions outside the request. Use `custom` only when an existing source kind cannot express the input.
+Use request Binding factories for HTTP inputs. Use database, identity, clock, config, external, or custom for preconditions. A Binding locator tells a test harness where to apply a value; it performs no I/O.
 
-Source locators describe where a test harness must apply an input; they do not perform I/O.
+A Context baseline must be inside every applicable Domain and Partition. A Materializer must reproduce each target when its Projection is re-evaluated; `lint` checks this.
 
-## Baselines and contexts
+For dataset filtering, define a typed `Predicate`, a matching `RecordTemplate`, and optional distractor templates. Include distractors when they are important to proving the filter rather than only the row count.
 
-A baseline must satisfy the ordinary valid path and every applicable constraint. The engine varies one target Factor and fixes all other Factors to their active Context baselines.
+## Expectations
 
-Use Contexts for named business preconditions such as membership category. Override only values or complete constraint sets that genuinely differ. Do not duplicate entire definitions to express small contextual differences.
-
-Choose `BvaMode::TwoValue` or `BvaMode::ThreeValue` from the confirmed test policy. Do not silently choose a mode solely to reduce case count.
+Attach `ExpectationRule`s to partition IDs only when a human supplies the expected business outcome. Use `Observable`, `ExpectationMatcher`, expected value, optional prose, and a specification reference. Leave expectations empty when requirements are unknown.
